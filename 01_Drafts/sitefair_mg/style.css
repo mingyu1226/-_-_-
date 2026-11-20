@@ -252,7 +252,7 @@ tbody tr:last-child > * { border-bottom: 0; }
 .map-road { top: 32%; left: 46%; transform: translateX(-50%); }
 .map-west { top: 34%; left: 14%; color: #c3d0e1; }
 .map-capacity { top: 3%; right: 3%; font-weight: 640; color: #e3eaf4; }
-.map-a { top: 70%; left: 54%; color: var(--mint); border-color: #5d9785; }
+.map-a { top: 8%; left: 6%; color: var(--mint); border-color: #5d9785; }
 .map-b { top: 70%; left: 78%; color: var(--lilac); border-color: #807ab8; }
 .map-bus { top: 32%; left: 76%; font-size: .69rem; color: #f6db9b; border-color: #837454; }
 .gate-status {

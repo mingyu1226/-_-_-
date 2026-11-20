@@ -75,9 +75,26 @@
   const eastboundY = 225;
   const passage = [stopX, eastboundY];
   const sitesOnMap = [
-    { x: 380, y: 281, gate: 446, end: 318 },
-    { x: 550, y: 281, gate: 616, end: 318 }
+    { x: 34, y: 26, terminal: [158, 106] },
+    { x: 550, y: 281, terminal: [674, 361] }
   ];
+  const routes = [
+    {
+      approach: [passage, [305, eastboundY], [322, 204], [322, 121], [307, 106], sitesOnMap[0].terminal],
+      bypass: [[-16, 95], [22, 95], [36, 106], sitesOnMap[0].terminal],
+      exit: [sitesOnMap[0].terminal, [36, 116], [22, 105], [-16, 105]]
+    },
+    {
+      approach: [passage, [367, eastboundY], [598, eastboundY], [616, 243], [616, 342], [635, 361], sitesOnMap[1].terminal],
+      bypass: [[736, 391], [631, 391], [620, 379], [635, 361], sitesOnMap[1].terminal],
+      exit: [sitesOnMap[1].terminal, [640, 370], [622, 386], [635, 398], [736, 398]]
+    }
+  ];
+
+  function vehicleRoute(index, leg, shared) {
+    const route = routes[index];
+    return leg === 'out' ? route.exit : shared ? route.approach : route.bypass;
+  }
 
   function plate(ctx, x, y, w, h, radius, fill, border) {
     ctx.beginPath();
@@ -126,7 +143,7 @@
 
   function cityBlocks(ctx) {
     const streets = [
-      [[282, 10], [282, 155]], [[486, 10], [486, 155]], [[721, 80], [285, 80]],
+      [[233, 10], [233, 151]], [[486, 10], [486, 155]], [[721, 80], [360, 80]],
       [[241, 258], [241, 405]], [[438, 258], [438, 405]], [[0, 327], [438, 327]]
     ];
     for (const street of streets) {
@@ -134,20 +151,21 @@
       line(ctx, street, '#546781', 1, [4, 6]);
     }
     for (const [x, y, w, h] of [
-      [305, 21, 52, 43], [371, 18, 92, 46], [516, 23, 68, 41], [601, 28, 91, 35],
+      [247, 24, 32, 47], [187, 25, 31, 44], [371, 18, 92, 46], [516, 23, 68, 41], [601, 28, 91, 35],
       [504, 99, 49, 39], [566, 102, 49, 31], [639, 102, 54, 38],
       [37, 277, 43, 34], [99, 278, 41, 34], [153, 273, 61, 38],
-      [30, 345, 62, 33], [109, 348, 102, 36], [268, 346, 68, 42]
+      [30, 345, 62, 33], [109, 348, 102, 36], [268, 346, 68, 42],
+      [392, 276, 34, 33], [465, 280, 59, 34], [390, 347, 36, 41], [461, 346, 65, 39]
     ]) {
       plate(ctx, x + 3, y + 4, w, h, 4, '#122237');
       plate(ctx, x, y, w, h, 4, '#2a3c54', '#465d75');
       plate(ctx, x + 6, y + 6, w - 12, h - 12, 2, '#30455e');
       line(ctx, [[x + 9, y + 11], [x + w - 10, y + 11]], '#4e627d', 1);
     }
-    for (const [x, y, w] of [[310, 96, 153], [266, 272, 148]]) {
+    for (const [x, y, w] of [[374, 93, 101], [266, 272, 111]]) {
       plate(ctx, x, y, w, 53, 7, '#283f47', '#46626a');
-      line(ctx, [[x + 12, y + 38], [x + 41, y + 19], [x + 93, y + 19], [x + w - 10, y + 35]], '#698486', 2);
-      for (const [dx, dy] of [[23, 17], [59, 34], [81, 36], [115, 12], [120, 35]]) {
+      line(ctx, [[x + 12, y + 38], [x + 41, y + 19], [x + 64, y + 19], [x + w - 10, y + 35]], '#698486', 2);
+      for (const [dx, dy] of [[18, 14], [41, 33], [59, 36], [74, 10], [78, 31]]) {
         plate(ctx, x + dx, y + dy, 10, 10, 5, '#4b7870', '#71958e');
       }
     }
@@ -264,10 +282,12 @@
     ctx.drawImage(cityBackground(), 0, 0, mapWidth, mapHeight);
     plate(ctx, 288, 28, 76, 354, 8, '#314157', '#526680');
     line(ctx, [[326, 34], [326, 380]], '#8596af', 1.3, [7, 6]);
-    plate(ctx, 372, 387, 335, 18, 5, '#36475b', '#566781');
-    for (const { gate } of sitesOnMap) {
-      line(ctx, [[gate, 242], [gate, 397]], '#566781', 23);
-      line(ctx, [[gate, 242], [gate, 397]], '#36475b', 20);
+    for (const road of [
+      [[-12, 101], [18, 101], [35, 111], [309, 111], [326, 128], [326, 155]],
+      [[616, 245], [616, 383], [628, 395], [733, 395]]
+    ]) {
+      line(ctx, road, '#566781', 25);
+      line(ctx, road, '#36475b', 22);
     }
     yards(ctx, samples);
     plate(ctx, 18, 151, 684, 105, 10, '#35455c', '#62748a');
@@ -300,15 +320,12 @@
     }
 
     for (const [i, now] of samples.entries()) {
-      const { gate, end } = sitesOnMap[i];
       const shared = config.sites[i].shared;
+      const inboundRoute = vehicleRoute(i, 'in', shared);
+      // Upstream movements share the stop line, while the site branches have distinct labels and colors.
+      line(ctx, shared ? inboundRoute.slice(1) : inboundRoute, i ? '#aaa1d5' : '#82bcad', 1.1, [4, 6]);
       for (const move of now.movements) {
-        const inbound = move.leg === 'in';
-        const points = inbound && shared
-          ? [passage, [gate - 16, eastboundY], [gate, 243], [gate, end]]
-          : inbound
-            ? [[705, 394], [gate, 394], [gate, end]]
-            : [[gate, end], [gate, 400], [704, 400]];
+        const points = move.leg === 'in' ? inboundRoute : vehicleRoute(i, move.leg, shared);
         const { x, y, angle } = vehiclePose(points, move.progress);
         truck(ctx, x, y, i, angle);
       }
@@ -346,7 +363,7 @@
       (shift ? '<span>' + shift + '</span>' : '') + '</div><span data-count class="scene-queue"></span></div>' +
       '<div class="scene-map"><canvas width="1440" height="820" aria-hidden="true"></canvas>' +
       '<span class="map-pill map-road">동향 신호교차로</span><span data-capacity class="map-pill map-capacity"></span>' +
-      '<span class="map-pill map-a">A · 덤프트럭</span><span class="map-pill map-b">B · 레미콘</span><span class="map-pill map-west">서향 통행</span>' +
+      '<span class="map-pill map-a">A · 토공 현장</span><span class="map-pill map-b">B · 타설 현장</span><span class="map-pill map-west">서향 통행</span>' +
       '<span data-stop class="map-pill map-bus" hidden>버스 정류장</span></div>' +
       '<div data-gate class="gate-status"></div><div data-queue-detail class="queue-detail"></div>' +
       '<div data-sites class="scene-sites"></div>';
@@ -415,7 +432,7 @@
       bounds.start + '" max="' + bounds.end + '" step="1" aria-label="시뮬레이션 시각"><span>' +
       clock(bounds.end) + '</span></div></div>' +
       impactMarkup(baseline, candidate) +
-      '<p class="replay-note">국내 택지 참고 가상 사례입니다. A·B의 동향 진입만 계산하며 화면의 승용차·버스는 서향 교통 연출입니다.</p>';
+      '<p class="replay-note">가상 배치도 · 실측 축척 없음. 교차로를 지나는 현장은 같은 동향 통과 용량을 사용합니다. 출입구까지 이동시간은 입력값을 적용합니다.</p>';
     const find = selector => target.querySelector(selector);
     const output = find('[data-clock]');
     const time = find('[data-time]');
@@ -526,7 +543,7 @@
     };
   }
 
-  const replay = { mount, sampleSite, simulationBounds, advancePlayback, backgroundTraffic, vehiclePose };
+  const replay = { mount, sampleSite, simulationBounds, advancePlayback, backgroundTraffic, vehiclePose, vehicleRoute };
   if (typeof module !== 'undefined' && module.exports) module.exports = replay;
   else root.SiteFairReplay = replay;
 })(globalThis);

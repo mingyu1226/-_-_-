@@ -62,6 +62,22 @@ test('A bypass has movement but never appears in the shared queue', () => {
   assert.ok(now.movements.some(movement => movement.leg === 'in'));
 });
 
+test('Opposite-corner sites share the inbound stop line and use distinct local paths', () => {
+  const a = replay.vehicleRoute(0, 'in', true);
+  const b = replay.vehicleRoute(1, 'in', true);
+  assert.deepEqual(a[0], b[0]);
+  assert.ok(a.at(-1)[0] < a[0][0] && a.at(-1)[1] < a[0][1]);
+  assert.ok(b.at(-1)[0] > b[0][0] && b.at(-1)[1] > b[0][1]);
+  for (const [index, approach] of [a, b].entries()) {
+    const bypass = replay.vehicleRoute(index, 'in', false);
+    const exit = replay.vehicleRoute(index, 'out', true);
+    assert.notDeepEqual(bypass[0], approach[0]);
+    assert.deepEqual(bypass.at(-1), approach.at(-1));
+    assert.deepEqual(exit[0], approach.at(-1));
+    assert.ok(!exit.some(point => point[0] === a[0][0] && point[1] === a[0][1]));
+  }
+});
+
 test('The replay spans midnight for an incomplete plan without inventing work', () => {
   const config = scenario('overlap');
   config.road.bands = [{ from: 0, to: 1440, capacity: 200, background: 201 }];
