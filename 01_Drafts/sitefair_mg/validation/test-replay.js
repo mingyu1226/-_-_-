@@ -73,3 +73,15 @@ test('The replay spans midnight for an incomplete plan without inventing work', 
   assert.equal(last.phase, 'unfinished');
   assert.equal(last.roadQueue, 4);
 });
+
+test('Between-minute motion is interpolated while work and queue stay on engine minutes', () => {
+  const config = scenario('win');
+  const result = engine.evaluate(config).baseline.sites[0];
+  const inbound = result.requests.find(event => event.leg === 'in' && event.passed !== null);
+  const before = replay.sampleSite(config.sites[0], result, inbound.passed);
+  const between = replay.sampleSite(config.sites[0], result, inbound.passed + .5);
+  assert.equal(between.phase, before.phase);
+  assert.equal(between.worked, before.worked);
+  assert.equal(between.roadQueue, before.roadQueue);
+  assert.equal(between.movements.find(move => move.trip === inbound.trip).progress, .5 / config.sites[0].access);
+});

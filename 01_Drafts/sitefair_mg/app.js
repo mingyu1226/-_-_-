@@ -165,6 +165,8 @@ function selectCase(id) {
   if (!sample) return;
   $('case-description').textContent = sample.description;
   $('case-select').value = id;
+  showActivePlan('예시 · ' + sample.title.replace(/^\d+\s*·\s*/, ''));
+  uploadStatus('');
   $('ai-notes').value = '';
   paintForm(sample.config);
   run(structuredClone(sample.config));
@@ -331,7 +333,7 @@ function paintResult() {
   const warning = !candidate && !best && result.count > 0
     ? (!hasCostBaseline ? '기존 계획의 증분비용을 확정할 수 없어 순이익을 판단할 수 없습니다.' : result.validCount ? '시공 제약을 통과한 대안 중 두 현장의 무손실 기준을 충족한 안이 없습니다.' :
       '탐색한 대안이 모두 시공·운행 제약을 위반했습니다.') : '';
-  $('output').innerHTML = '<div class="cards">' +
+  $('output').innerHTML = '<article class="panel replay" id="replay"></article><div class="cards">' +
     metric('현재 비교 상태', previewState, actionText, candidate?.win) +
     benefit(candidate?.gains[0], 0) + benefit(candidate?.gains[1], 1) + '</div>' +
     (oldIssues.length || newIssues.length || warning ? '<div class="callout warn">' +
@@ -339,7 +341,6 @@ function paintResult() {
       (oldIssues.length ? '<p>기존 계획 점검 · ' + escape(oldIssues.join(' / ')) + '</p>' : '') +
       (newIssues.length ? '<p>조정안 점검 · ' + escape(newIssues.join(' / ')) + '</p>' : '') +
       '</div>' : '') +
-    '<article class="panel replay" id="replay"></article>' +
     '<details class="panel table-panel analysis-details"><summary>계산 내역·차량 기록</summary>' +
     '<div class="dashboard-grid">' + renderTimeline(baseline, candidate) + renderOverlap(baseline, candidate) + '</div>' +
     '<article class="panel table-panel"><h3>현장 간 추가 지연</h3><p class="caption">두 현장이 함께 운영할 때와 각 현장 단독 운영을 비교합니다.' +
@@ -347,7 +348,7 @@ function paintResult() {
     '<article class="panel table-panel"><h3>현장별 작업·비용 비교</h3>' + comparisonTable(baseline, candidate) +
     detailTrace(baseline, candidate) + '<p class="caption">입력 출처·가정 · ' + escape(plan.source) + '</p></article>' +
     '</details>' + alternatives(candidate);
-  disposeReplay = SiteFairReplay.mount($('replay'), plan, baseline, candidate);
+  disposeReplay = SiteFairReplay.mount($('replay'), plan, baseline, candidate, $('presentation'));
 }
 
 function compare(offsets) {
@@ -439,6 +440,8 @@ form.addEventListener('submit', event => {
     run(readPlan());
     $('case-select').value = '';
     $('case-description').textContent = '편집한 입력값으로 분석했습니다.';
+    showActivePlan('사용자 편집 계획');
+    uploadStatus('');
   } catch (error) {
     setStatus('plan-status', error.message, true);
   }
@@ -498,11 +501,26 @@ $('output').addEventListener('click', event => {
   }
 });
 
+function showActivePlan(label) {
+  $('active-plan').textContent = label;
+  $('active-plan').title = label;
+}
+
+function uploadStatus(message, error = false) {
+  $('upload-status').hidden = !message;
+  setStatus('upload-status', message, error);
+}
+
+$('run-demo').addEventListener('click', () => {
+  selectCase('win');
+  $('replay').scrollIntoView({ block: 'start' });
+});
+
 async function importPlan(file) {
   if (!file) return;
   const version = ++importVersion;
   const started = revision;
-  setStatus('plan-status', '계획 파일을 읽는 중입니다.');
+  uploadStatus('계획 파일을 읽는 중입니다.');
   try {
     if (file.size > 100000) throw new Error('계획 파일은 100 KB 이하여야 합니다.');
     const extension = file.name.split('.').pop().toLowerCase();
@@ -514,9 +532,11 @@ async function importPlan(file) {
     paintForm(config);
     $('case-description').textContent = file.name + '의 입력값으로 분석했습니다.';
     $('case-select').value = '';
+    showActivePlan('가져온 계획 · ' + file.name);
+    uploadStatus('파일 분석 완료 · 두 계획을 아래에서 비교할 수 있습니다.');
     $('results').scrollIntoView({ block: 'start' });
   } catch (error) {
-    if (version === importVersion && started === revision) setStatus('plan-status', '가져오기 실패 · ' + error.message, true);
+    if (version === importVersion && started === revision) uploadStatus('가져오기 실패 · ' + error.message, true);
   }
 }
 
@@ -539,7 +559,7 @@ uploadArea.addEventListener('drop', event => {
   event.preventDefault();
   uploadArea.classList.remove('dragging');
   if (event.dataTransfer.files.length > 1) {
-    setStatus('plan-status', '계획 파일을 한 번에 하나씩 넣으세요.', true);
+    uploadStatus('계획 파일을 한 번에 하나씩 넣으세요.', true);
     return;
   }
   importPlan(event.dataTransfer.files[0]);
@@ -565,7 +585,8 @@ $('export-plan').addEventListener('click', () => {
 
 $('template-csv').addEventListener('click', () => {
   const example = SiteFairCases.find(item => item.id === 'win');
-  downloadFile(SiteFairPlanFiles.template(example.config), 'sitefair-plan-template.csv', 'text/csv;charset=utf-8');
+  downloadFile(SiteFairPlanFiles.template(example.config), 'sitefair-demo.csv', 'text/csv;charset=utf-8');
+  uploadStatus('받은 sitefair-demo.csv를 그대로 가져오면 파일 입력을 시험할 수 있습니다.');
 });
 
 $('make-prompt').addEventListener('click', () => {
