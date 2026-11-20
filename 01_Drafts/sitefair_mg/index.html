@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="다중 건설현장의 물류 중첩, 공정 지연 및 상호이익형 조정안을 비교합니다.">
+  <title>SiteFair AI | 현장 간 공정 조율</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="engine.js"></script>
+  <script defer src="data/cases.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <a class="skip" href="#results">분석 결과로 건너뛰기</a>
+  <header class="top">
+    <div class="frame top-row">
+      <a class="brand" href="#top" aria-label="SiteFair AI 처음으로"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> SiteFair <em>AI</em></a>
+      <nav aria-label="화면 이동"><a href="#inputs">계획 입력</a><a href="#results">분석 결과</a><a href="#ai">AI 조정안</a></nav>
+      <span class="top-tag">건설관리 · 개인 초안</span>
+    </div>
+  </header>
+
+  <main class="frame" id="top">
+    <section class="hero">
+      <div>
+        <p class="eyebrow">다중 현장 물류 분석</p>
+        <h1>현장 간 공정 조율</h1>
+        <p class="hero-copy">공유 병목을 이용하는 토공·콘크리트 현장의 운송과 작업을 비교하고, 양측의 손익을 함께 검토합니다.</p>
+      </div>
+      <div class="hero-aside" aria-label="분석 항목">
+        <span><i class="legend-dot a"></i> A · 토사 반출</span>
+        <span><i class="legend-dot b"></i> B · 콘크리트 타설</span>
+      </div>
+    </section>
+
+    <section class="panel" id="inputs" aria-labelledby="inputs-title">
+      <form id="plan-form">
+        <div class="section-head">
+          <div><h2 id="inputs-title">계획 입력</h2><p id="case-description"></p></div>
+          <div class="form-actions">
+            <label class="case-label">검증용 사례 <select id="case-select"></select></label>
+            <button class="btn primary" type="submit">분석 실행</button>
+          </div>
+        </div>
+        <div id="quick"></div>
+        <details class="input-details">
+          <summary>물량·비용·도로 조건 편집</summary>
+          <div id="advanced"></div>
+        </details>
+        <div class="input-footer">
+          <div class="file-actions">
+            <label class="btn subtle file-label">계획 JSON 가져오기<input id="import-plan" type="file" accept=".json,application/json"></label>
+            <button type="button" class="btn subtle" id="export-plan">계획 JSON 저장</button>
+          </div>
+          <p id="plan-status" role="status" aria-live="polite"></p>
+        </div>
+      </form>
+    </section>
+
+    <section id="results" class="section-space" aria-labelledby="results-title">
+      <div class="section-head no-pad">
+        <div><p class="eyebrow">공정·원가 분석</p><h2 id="results-title">기존 계획과 조정안</h2></div>
+        <span class="pill neutral" id="evidence"></span>
+      </div>
+      <div id="output" aria-live="polite"></div>
+    </section>
+
+    <section class="panel section-space" id="ai" aria-labelledby="ai-title">
+      <div class="section-head">
+        <div><p class="eyebrow">AI 제안 검증</p><h2 id="ai-title">ChatGPT 조정안</h2></div>
+        <span class="pill neutral">수동 연결 · JSON 검증</span>
+      </div>
+      <div class="ai-body">
+        <p>현재 분석과 현장 메모로 프롬프트를 만든 뒤 ChatGPT에 붙여넣으세요. 응답 JSON을 가져오면 계산 엔진이 조정안의 제약과 현장별 손익을 다시 계산합니다.</p>
+        <label for="ai-notes">현장 메모 (선택)</label>
+        <textarea id="ai-notes" maxlength="1800" rows="2" placeholder="예: B현장 레미콘 공급사와 오전 배차 협의 가능. A현장 작업반은 시작시각 유지를 선호."></textarea>
+        <div class="button-row">
+          <button id="make-prompt" type="button" class="btn secondary">프롬프트 만들기</button>
+          <button id="copy-prompt" type="button" class="btn subtle" disabled>프롬프트 복사</button>
+          <button id="direct-ai" type="button" class="btn subtle" hidden>OpenAI API에 전송</button>
+        </div>
+        <p id="ai-api-status" class="small" hidden>API 전송에는 사용료가 발생할 수 있습니다. 현장명과 출처 메모는 제외되지만 입력 설정과 아래 현장 메모는 OpenAI로 전송됩니다.</p>
+        <label for="ai-prompt" id="prompt-label" hidden>생성된 프롬프트</label>
+        <textarea id="ai-prompt" rows="5" readonly hidden></textarea>
+        <label for="ai-json">ChatGPT 응답 JSON</label>
+        <textarea id="ai-json" rows="4" maxlength="18000" placeholder='{"proposals":[{"a":0,"b":0,"reason":"…"}],"missing":[],"memo":"…"}'></textarea>
+        <div class="button-row"><button id="check-ai" type="button" class="btn primary">AI 조정안 재검증</button><p id="ai-status" class="small" role="status"></p></div>
+        <div id="ai-output"></div>
+      </div>
+    </section>
+
+    <details class="panel model section-space">
+      <summary>계산 원리와 적용 한계</summary>
+      <ul>
+        <li>분 단위 선입선출로 공유 지점의 차량 통과를 계산합니다. 분당 슬롯은 시간당 총용량에서 일반 교통수요를 뺀 값을 누적 환산합니다.</li>
+        <li>운송횟수는 물량 ÷ 유효 적재량의 올림입니다. 각 회차의 공차 및 적재차 통과를 포함하고, 회차 사이에는 입력한 차량 수와 복귀 시간이 적용됩니다.</li>
+        <li>토공은 적치 공간이 모자라면, 타설은 사용 가능한 공급량이 모자라면 생산성이 낮아집니다. 후속공정 지연은 작업 완료시각과 후속공정 계획시각의 차이에서 계산합니다.</li>
+        <li>협의안은 단독 운영과 동시 운영을 같은 도로 조건에서 비교하고, 조정 전후에 같은 물량을 처리합니다. 조정 비용에는 차량·장비·인력 대기비와 일정 변경비를 반영합니다.</li>
+        <li>병목은 양방향을 합친 단일 서비스 지점입니다. 콘크리트의 배합, 온도, 배치 후 경과시간과 품질 기준은 현장에서 따로 확인해야 합니다. 전체 준공일 영향과 법적 귀책 판정은 계산 범위 밖입니다.</li>
+      </ul>
+    </details>
+  </main>
+  <footer class="frame footer"><span>SiteFair AI</span><span>건설관리 · 공정 조율 시뮬레이터</span></footer>
+</body>
+</html>
