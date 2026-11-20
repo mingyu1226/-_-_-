@@ -21,6 +21,8 @@ let importVersion = 0;
 const clock = minutes => minutes === null || !Number.isFinite(minutes) ? '—' :
   (minutes < 0 ? '−' : '') + String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0') + ':' +
   String(Math.abs(minutes) % 60).padStart(2, '0');
+const passageClock = trip => trip.passed === null ? '—' :
+  clock(trip.passed) + ':' + String(trip.passedAt % 60).padStart(2, '0');
 const number = (value, format = decimal) => value === null || value === undefined ? '—' : format.format(value);
 const signed = (value, format = decimal) => value !== null && value > 0 ? '+' + number(value, format) : number(value, format);
 const units = (value, unit, format = decimal) => value === null ? '—' : number(value, format) + ' ' + unit;
@@ -44,7 +46,7 @@ const siteFields = [
   ['name', '현장 이름', 'text'],
   ['volume', '작업량 (m³)'], ['payload', '유효 적재량 (m³/회)'], ['rate', '생산성 (m³/시)'],
   ['storage', '완충 용량 (m³)'], ['fleet', '차량 수 (대)'], ['lead', '작업 시작 전 첫 배차 (분)'],
-  ['access', '병목↔현장 편도 (분)'], ['handling', '상·하차 점유시간 (분/회)'], ['turnaround', '병목 이후 재배차까지 (분)'],
+  ['access', '현장 접근·이탈 편도 (분)'], ['handling', '상·하차 점유시간 (분/회)'], ['turnaround', '이탈 후 재배차까지 (분)'],
   ['earliest', '작업 가능 시작', 'clock'], ['predecessor', '선행공정 완료', 'clock'],
   ['latest', '작업 가능 종료', 'clock'], ['successor', '후속공정 계획 시작', 'clock'],
   ['truckRate', '차량 대기 (원/대·시)'], ['equipmentRate', '장비 대기 (원/시)'],
@@ -80,19 +82,22 @@ function paintForm(config) {
       siteFields.map(([id, name, type]) => field(site.id + '-' + id, name, site[id], type)).join('') +
       (site.kind === 'pour' ? field(site.id + '-maxGap', '타설 중 허용 중단 (분)', site.maxGap) : '') +
       '</div><label class="check"><input id="' + site.id + '-shared" type="checkbox" ' +
-      (site.shared ? 'checked' : '') + '>공유 병목 이용</label></div>'
+      (site.shared ? 'checked' : '') + '>동향 교차로를 통해 현장 진입</label></div>'
     ).join('') +
-    '<div class="advanced-block"><h3>공유 도로와 탐색 범위</h3><div class="field-grid">' +
-    field('road-name', '도로 구간 이름', config.road.name, 'text') + field('search-step', '탐색 간격 (분)', config.step) +
+    '<div class="advanced-block"><h3>동향 신호교차로와 탐색 범위</h3><div class="field-grid">' +
+    field('road-name', '접근부 이름', config.road.name, 'text') +
+    field('cycle-seconds', '신호 주기 (초)', SiteFair.signalFor(config.road).cycle) +
+    field('green-seconds', '동향 유효녹색 (초)', SiteFair.signalFor(config.road).green) +
+    field('search-step', '탐색 간격 (분)', config.step) +
     '<label class="control" for="provenance">데이터 구분<select id="provenance">' +
     Object.entries(sourceLabels).map(([value, label]) =>
       '<option value="' + value + '" ' + (config.provenance === value ? 'selected' : '') + '>' + label + '</option>').join('') +
     '</select></label></div><label class="control" for="source-note">출처·가정 설명' +
     '<textarea id="source-note" maxlength="1500" rows="2">' + escape(config.source) + '</textarea></label>' +
-    '<p class="caption">시간대는 00:00부터 24:00까지 이어집니다. 일반 교통수요를 입력할 때 A·B의 공사차량은 제외합니다.</p>' +
+    '<p class="caption">시간대는 00:00부터 24:00까지입니다. 용량은 신호를 반영한 동향 접근부의 시간당 실효 통과량으로, 일반 교통수요는 같은 방향 기준으로 입력합니다. A·B 차량은 일반 수요에서 제외합니다.</p>' +
     '<div id="band-rows">' + roadRows(config.road.bands, 'band') + '</div>' +
     '<button class="btn subtle" type="button" data-add="band">용량 시간대 추가</button>' +
-    '<p class="caption">제한시간에 공유 병목을 통과하면 해당 계획은 검증에서 제외됩니다.</p>' +
+    '<p class="caption">공사차량이 지정한 통행 제한시간에 동향 교차로를 통과하는 안은 검증에서 제외됩니다.</p>' +
     '<div id="block-rows">' + roadRows(config.road.blocks, 'block') + '</div>' +
     '<button class="btn subtle" type="button" data-add="block">통행 제한 추가</button></div>';
 }
@@ -117,7 +122,8 @@ function readPlan() {
     provenance: $('provenance').value,
     source: $('source-note').value.trim(),
     step: readField('search-step'),
-    road: { name: readField('road-name', 'text'), bands: readRoad('band'), blocks: readRoad('block') },
+    road: { name: readField('road-name', 'text'), signal: { cycle: readField('cycle-seconds'), green: readField('green-seconds') },
+      bands: readRoad('band'), blocks: readRoad('block') },
     sites: ['A', 'B'].map((id, index) => {
       const attrs = Object.fromEntries(siteFields.map(([key, , type]) => [key, readField(id + '-' + key, type)]));
       return {
@@ -233,7 +239,7 @@ function comparisonTable(baseline, candidate) {
     ['후속공정 지연 (분)', s => number(s.successorDelay)],
     ['계획 회차 / 상하차 완료', s => s.trips + ' / ' + s.handled],
     ['작업 처리량 (m³)', s => number(s.worked)],
-    ['공유구간 통과 (회)', s => number(s.passages)],
+    ['동향 교차로 통과 (회)', s => number(s.passages)],
     ['병목 차량 대기 (차량·분)', s => number(s.roadWait)],
     ['상하차 전 차량 대기 (차량·분)', s => number(s.gateWait)],
     ['작업반 대기 환산 (분)', s => number(s.workIdle)],
@@ -282,12 +288,12 @@ function detailTrace(baseline, candidate) {
         const releases = new Map(site.loads.map(load => [load.trip, load]));
         const outbounds = new Map(site.requests.filter(trip => trip.leg === 'out').map(trip => [trip.trip, trip]));
         return '<h3>' + site.id + ' 현장</h3><div class="scroll-table"><table><thead><tr>' +
-          '<th scope="col">회차 / 차량</th><th scope="col">진입 요청</th><th scope="col">진입 통과</th>' +
-          '<th scope="col">상하차 완료</th><th scope="col">반대편 통과</th><th scope="col">상하차량 (m³)</th></tr></thead><tbody>' +
+          '<th scope="col">회차 / 차량</th><th scope="col">진입 요청</th><th scope="col">동향 통과·별도 진입</th>' +
+          '<th scope="col">상하차 완료</th><th scope="col">별도 출차로 이탈</th><th scope="col">상하차량 (m³)</th></tr></thead><tbody>' +
           site.requests.filter(trip => trip.leg === 'in').map(trip => {
             const event = releases.get(trip.trip);
             return '<tr><th scope="row">' + trip.trip + ' / ' + trip.truck + '</th><td>' + clock(trip.ready) +
-              '</td><td>' + clock(trip.passed) + '</td><td>' + clock(event?.finished) + '</td><td>' +
+              '</td><td>' + passageClock(trip) + '</td><td>' + clock(event?.finished) + '</td><td>' +
               clock(outbounds.get(trip.trip)?.passed) + '</td><td>' + number(event?.volume) + '</td></tr>';
           }).join('') + '</tbody></table></div>';
       }).join('') + '</details>'
@@ -533,7 +539,7 @@ async function importPlan(file) {
     $('case-description').textContent = file.name + '의 입력값으로 분석했습니다.';
     $('case-select').value = '';
     showActivePlan('가져온 계획 · ' + file.name);
-    uploadStatus('파일 분석 완료 · 입력란에 파일 값을 채우고 두 계획을 계산했습니다.');
+    uploadStatus(!config.road.signal ? '이전 형식의 파일입니다. 도로 수치를 동향 접근부 입력으로 해석하고 기본 신호(120초·녹색 45초)를 적용했습니다.' : '파일 분석 완료 · 동향 교차로 조건으로 두 계획을 계산했습니다.');
     $('results').scrollIntoView({ block: 'start' });
   } catch (error) {
     if (version === importVersion && started === revision) uploadStatus('가져오기 실패 · ' + error.message, true);

@@ -16,14 +16,14 @@ test('Excel-compatible CSV restores the JSON plan and the evaluated recommendati
   assert.ok(csv.startsWith('\uFEFF구분,항목,값,단위\r\n'));
   const restored = files.parse(csv);
   assert.deepEqual(restored, original);
-  assert.deepEqual(engine.evaluate(restored).best.gains, [100150, 53500]);
+  assert.deepEqual(engine.evaluate(restored).best.gains, [52480, 18218]);
 });
 
 test('CSV cell changes actually alter the analysis', () => {
   const csv = files.template(scenario('win')).replace('B,start,09:00,HH:MM', 'B,start,8:45,HH:MM');
   const config = files.parse(csv);
   assert.equal(config.sites[1].start, 525);
-  assert.deepEqual(engine.evaluate(config).best.gains, [51150, 43500]);
+  assert.deepEqual(engine.evaluate(config).best.gains, [4400, 715]);
 });
 
 test('CSV refuses missing, malformed, and duplicate inputs', () => {
@@ -39,7 +39,7 @@ test('Replay and engine show the same queue and completed work', () => {
   const result = engine.evaluate(config);
   for (const option of [result.baseline, result.best]) {
     for (const entry of option.trace) {
-      const queues = config.sites.map((site, i) => replay.sampleSite(site, option.sites[i], entry.t).roadQueue);
+      const queues = config.sites.map((site, i) => replay.sampleSite(site, option.sites[i], entry.t + 59.99 / 60).roadQueue);
       assert.deepEqual(queues, [entry.a, entry.b], 'queue at minute ' + entry.t);
     }
     for (const [i, site] of option.sites.entries()) {
@@ -50,9 +50,8 @@ test('Replay and engine show the same queue and completed work', () => {
     }
   }
   const boundaries = replay.simulationBounds(result.baseline, result.best);
-  assert.equal(boundaries.peak, 615);
-  assert.equal(replay.sampleSite(config.sites[0], result.baseline.sites[0], boundaries.peak).phase, 'paused');
-  assert.equal(replay.sampleSite(config.sites[0], result.best.sites[0], boundaries.peak).phase, 'working');
+  assert.equal(boundaries.peak, 545);
+  assert.deepEqual([result.baseline.peakQueue, result.best.peakQueue], [4, 3]);
 });
 
 test('A bypass has movement but never appears in the shared queue', () => {
@@ -74,16 +73,27 @@ test('The replay spans midnight for an incomplete plan without inventing work', 
   assert.equal(last.roadQueue, 4);
 });
 
-test('Between-minute motion is interpolated while work and queue stay on engine minutes', () => {
+test('Replay keeps a truck still until its recorded second, then moves over its access time', () => {
   const config = scenario('win');
+  const site = config.sites[0];
   const result = engine.evaluate(config).baseline.sites[0];
   const inbound = result.requests.find(event => event.leg === 'in' && event.passed !== null);
-  const before = replay.sampleSite(config.sites[0], result, inbound.passed);
-  const between = replay.sampleSite(config.sites[0], result, inbound.passed + .5);
-  assert.equal(between.phase, before.phase);
-  assert.equal(between.worked, before.worked);
-  assert.equal(between.roadQueue, before.roadQueue);
-  assert.equal(between.movements.find(move => move.trip === inbound.trip).progress, .5 / config.sites[0].access);
+  const released = inbound.passedAt / 60;
+  const before = replay.sampleSite(site, result, released - 1 / 60);
+  const at = replay.sampleSite(site, result, released);
+  const halfway = replay.sampleSite(site, result, (released + Math.ceil(released) + site.access) / 2);
+  assert.ok(before.waiting.some(entry => entry.trip === inbound.trip));
+  assert.ok(!before.movements.some(move => move.trip === inbound.trip));
+  assert.equal(at.movements.find(move => move.trip === inbound.trip).progress, 0);
+  assert.ok(Math.abs(halfway.movements.find(move => move.trip === inbound.trip).progress - .5) < 1e-9);
+});
+
+test('The moving icon covers equal road distance in equal time across the junction and turn', () => {
+  const route = [[0, 0], [6, 0], [6, 8]];
+  const positions = [0, 1 / 7, 2 / 7, 3 / 7, 4 / 7, 5 / 7, 6 / 7, 1]
+    .map(progress => replay.vehiclePose(route, progress));
+  assert.deepEqual(positions.slice(1).map(({ x, y }, i) => Math.hypot(x - positions[i].x, y - positions[i].y)),
+    [2, 2, 2, 2, 2, 2, 2]);
 });
 
 test('Playback multipliers advance from the current position and clamp at the end', () => {
@@ -103,21 +113,27 @@ test('Illustrated traffic depends only on the background demand and shared time'
   assert.notDeepEqual(backgroundTraffic(340, 531), traffic);
 });
 
-test('Opposite approaches use a single replay lane in the recorded discharge order', () => {
+test('Both sites use the same eastbound green on the way in. Returns have no signal slot.', () => {
   const config = scenario('overlap');
   const { baseline } = engine.evaluate(config);
-  const peakSamples = config.sites.map((site, i) => replay.sampleSite(site, baseline.sites[i], 615));
-  const peak = replay.gateTraffic(peakSamples, 615);
-  assert.equal(peak.waiting.eastbound.length + peak.waiting.westbound.length, 5);
-  assert.equal(peak.passages.length, 0);
-  assert.equal(peak.crossing, null);
+  for (const site of baseline.sites) {
+    const inbound = site.requests.filter(event => event.leg === 'in');
+    const outbound = site.requests.filter(event => event.leg === 'out');
+    assert.equal(inbound.length, 8);
+    assert.ok(inbound.every(event => Number.isInteger(event.slotOrder) && engine.isGreen(config.road.signal, event.passedAt)));
+    assert.equal(outbound.length, 8);
+    assert.ok(outbound.every(event => event.slotOrder === undefined));
+  }
+  assert.equal(engine.isGreen(config.road.signal, 545 * 60), false);
+  assert.equal(engine.isGreen(config.road.signal, 546 * 60), true);
+});
 
-  config.road.bands = [{ from: 0, to: 1440, capacity: 120, background: 0 }];
-  const wide = engine.evaluate(config).baseline;
-  const samples = config.sites.map((site, i) => replay.sampleSite(site, wide.sites[i], 530));
-  assert.deepEqual(replay.gateTraffic(samples, 530).passages.map(p => [p.site, p.direction, p.slotOrder]),
-    [[0, -1, 0], [1, 1, 1]]);
-  assert.equal(replay.gateTraffic(samples, 530.125).crossing.direction, -1);
-  assert.equal(replay.gateTraffic(samples, 530.375).crossing.direction, 1);
-  assert.equal(replay.gateTraffic(samples, 530.75).crossing, null);
+test('Older CSV and JSON plans load with the default signal, and invalid custom timing is rejected', () => {
+  const config = scenario('win');
+  const expected = engine.evaluate(config);
+  delete config.road.signal;
+  assert.deepEqual(engine.evaluate(files.parse(files.template(config))), expected);
+  assert.deepEqual(engine.evaluate(JSON.parse(JSON.stringify(config))), expected);
+  config.road.signal = { cycle: 60, green: 60 };
+  assert.throws(() => engine.evaluate(config), /유효녹색/);
 });

@@ -17,15 +17,15 @@
     maxGap: 20
   };
   const bands = [
-    { from: 0, to: 555, capacity: 340, background: 300 },
-    { from: 555, to: 655, capacity: 340, background: 325 },
-    { from: 655, to: 1440, capacity: 340, background: 300 }
+    { from: 0, to: 540, capacity: 460, background: 400 },
+    { from: 540, to: 645, capacity: 460, background: 452 },
+    { from: 645, to: 1440, capacity: 460, background: 400 }
   ];
   const base = {
     provenance: 'assumed',
-    source: '가상 인접 현장. 환경분쟁조정사례집 제32집(PDF 379쪽)의 차종·일평균 운행 규모와 TfL 물류계획 지침의 항목 구성을 참고했습니다. 이 사례의 도로·작업·배차·비용·시각은 모두 시나리오 가정입니다.',
+    source: 'LH 고덕국제화계획지구의 교차로·단지 진출입 교통조사를 참고한 국내 가상 주거지입니다. 09:00–10:45 동향 접근부 가용량 8대/시는 혼잡 민감도를 보여주기 위한 가정입니다. 신호·수요·공정·비용은 모두 가상 입력입니다.',
     step: 5,
-    road: { name: '공용 1차로 진입점', bands, blocks: [] },
+    road: { name: '지구 진입교차로 동향', signal: { cycle: 120, green: 45 }, bands, blocks: [] },
     sites: [earth, pour]
   };
   const cases = [
@@ -36,7 +36,7 @@
     },
     {
       id: 'overlap', title: '02 · 중첩 영향',
-      description: '토사 반출과 레미콘 반입이 교행이 제한된 공용 1차로에서 겹칩니다. 각 현장의 단독 운영 결과와 비교합니다.',
+      description: 'A의 공차 덤프와 B의 레미콘이 같은 동향 신호교차로를 이용합니다. 반대편 차로와 각 현장의 출입구는 따로 운영됩니다.',
       config: { ...base, sites: [{ ...earth, flex: 0 }, { ...pour, flex: 0 }] }
     },
     {

@@ -16,22 +16,22 @@ test('01: same hours on separate routes yield zero cross-site effects', () => {
 
 test('02: shared road increases transport and work delay by different amounts', () => {
   const r = engine.evaluate(plan('overlap'));
-  assert.equal(r.baseline.overlap, 84);
-  assert.deepEqual(r.causes.map(s => [s.extraRoad, s.extraFinish]), [[127, 13], [109, 3]]);
-  assert.deepEqual(r.baseline.sites.map(s => s.successorDelay), [6, 7]);
+  assert.equal(r.baseline.overlap, 85);
+  assert.deepEqual(r.causes.map(s => [Math.round(s.extraRoad * 10) / 10, s.extraFinish]), [[89.1, 12], [83.8, 4]]);
+  assert.deepEqual(r.baseline.sites.map(s => s.successorDelay), [5, 8]);
 });
 
 test('03: same workload is completed and costs decrease at both sites', () => {
   const r = engine.evaluate(plan('win'));
   assert.equal(r.count, 224);
-  assert.equal(r.winCount, 157);
-  assert.deepEqual(r.best.offsets, [0, -30]);
-  assert.deepEqual(r.best.gains, [100150, 53500]);
+  assert.equal(r.winCount, 109);
+  assert.deepEqual(r.best.offsets, [-10, 0]);
+  assert.deepEqual(r.best.gains, [52480, 18218]);
   assert.deepEqual(r.best.sites.map(s => s.worked), [72, 48]);
-  assert.deepEqual(r.best.sites.map(s => s.passages), [16, 16]);
-  assert.deepEqual(r.best.sites.map(s => s.finish), [623, 604]);
-  assert.deepEqual(r.best.sites.map(s => s.successorDelay), [0, 0]);
-  assert.deepEqual(engine.inspect(plan('win'), [0, -15]).gains, [49000, 14900]);
+  assert.deepEqual(r.best.sites.map(s => s.passages), [8, 8]);
+  assert.deepEqual(r.best.sites.map(s => s.finish), [613, 634]);
+  assert.deepEqual(r.best.sites.map(s => s.successorDelay), [0, 4]);
+  assert.deepEqual(engine.inspect(plan('win'), [0, -15]).gains, [48420, 7218]);
 });
 
 test('04: a profitable plan is rejected because the continuous-pour gap is too long', () => {
@@ -41,8 +41,8 @@ test('04: a profitable plan is rejected because the continuous-pour gap is too l
   assert.equal(r.validCount, 0);
   assert.equal(r.best, null);
   assert.equal(r.rejected['B 연속 타설 중단 허용시간 초과'], 224);
-  const candidate = engine.inspect(config, [0, -30]);
-  assert.deepEqual(candidate.gains, [100150, 53500]);
+  const candidate = engine.inspect(config, [-10, 0]);
+  assert.deepEqual(candidate.gains, [52480, 18218]);
   assert.equal(candidate.sites[1].maxGap, 2);
   assert.equal(candidate.valid, false);
 });
@@ -58,17 +58,17 @@ function singleTruckFixture() {
   return config;
 }
 
-test('Hand calculation: one-slot FIFO, one job each, three components of B cost', () => {
+test('Hand calculation: two green-only slots per 120 s, FIFO, B cost components', () => {
   const r = engine.evaluate(singleTruckFixture());
   const [a, b] = r.baseline.sites;
-  assert.deepEqual([a.requests[0].ready, a.requests[0].passed, b.requests[0].ready, b.requests[0].passed],
-    [480, 480, 480, 481]);
-  assert.deepEqual([a.finish, b.finish], [482, 484]);
+  assert.deepEqual([a.requests[0].ready, a.requests[0].passedAt, b.requests[0].ready, b.requests[0].passedAt],
+    [480, 28822, 480, 28844]);
+  assert.deepEqual([a.finish, b.finish], [483, 484]);
   assert.equal(b.workIdle, 3);
-  assert.deepEqual(b.cost, { truck: 1, equipment: 3, labor: 3, change: 0, total: 7 });
-  assert.equal(r.causes[1].alone.finish, 483);
-  assert.equal(r.causes[1].extraFinish, 1);
-  assert.equal(r.causes[1].extraRoad, 1);
+  assert.deepEqual(b.cost, { truck: 44 / 60, equipment: 3, labor: 3, change: 0, total: 7 });
+  assert.equal(r.causes[1].alone.finish, 484);
+  assert.equal(r.causes[1].extraFinish, 0);
+  assert.equal(r.causes[1].extraRoad, 22 / 60);
 });
 
 test('Final partial load, finite fleet and both travel legs conserve quantities', () => {
@@ -78,7 +78,7 @@ test('Final partial load, finite fleet and both travel legs conserve quantities'
   assert.equal(site.handled, 3);
   assert.deepEqual(site.loads.map(load => load.volume), [1, 1, .5]);
   assert.equal(site.worked, 2.5);
-  assert.equal(site.passages, 6);
+  assert.equal(site.passages, 3);
   for (const trip of [2, 3]) {
     const previous = site.requests.find(leg => leg.trip === trip - 1 && leg.leg === 'out');
     const next = site.requests.find(leg => leg.trip === trip && leg.leg === 'in');
@@ -119,10 +119,10 @@ test('Constant residual capacity is invariant to splitting a time band', () => {
 
 test('High change cost and one-sided loss are never recommended as mutual gains', () => {
   const config = plan('win');
-  config.sites[1].changeFixed = 200000;
-  const sample = engine.inspect(config, [0, -30]);
+  config.sites[0].changeFixed = 200000;
+  const sample = engine.inspect(config, [-10, 0]);
   assert.equal(sample.valid, true);
-  assert.ok(sample.gains[0] > 0 && sample.gains[1] < 0);
+  assert.ok(sample.gains[0] < 0 && sample.gains[1] > 0);
   assert.equal(sample.win, false);
   for (const candidate of engine.evaluate(config).wins) {
     assert.ok(candidate.gains.every(gain => gain >= 0));
@@ -144,14 +144,11 @@ test('ChatGPT output is re-evaluated under each case, not trusted as a calculati
   assert.ok(rejected.every(p => !p.valid && !p.win));
 });
 
-test('Known limit: the economic winner would miss an external 35-minute supply cutoff', () => {
-  const r = engine.evaluate(plan('win'));
-  const elapsed = site => Math.max(...site.loads.map(lot => {
-    const request = site.requests.find(leg => leg.trip === lot.trip && leg.leg === 'in');
-    return lot.finished - request.ready;
-  }));
-  assert.equal(elapsed(r.baseline.sites[1]), 32);
-  assert.equal(elapsed(r.best.sites[1]), 36);
-  assert.ok(elapsed(r.baseline.sites[1]) <= 35 && elapsed(r.best.sites[1]) > 35);
-  assert.equal(r.best.win, true, 'elapsed lot cutoff is outside the prototype constraints');
+test('Lower general traffic demand reduces queueing with the same work plan', () => {
+  const config = plan('win');
+  const busy = engine.evaluate(config).baseline;
+  config.road.bands.forEach(band => { band.background = 350; });
+  const lighter = engine.evaluate(config).baseline;
+  assert.deepEqual(lighter.sites.map(site => site.worked), busy.sites.map(site => site.worked));
+  for (const [i, site] of lighter.sites.entries()) assert.ok(site.roadWait < busy.sites[i].roadWait);
 });

@@ -14,6 +14,7 @@
   ];
   const interval = [['from', 'HH:MM'], ['to', 'HH:MM']];
   const band = [...interval, ['capacity', '대/시'], ['background', '대/시']];
+  const signal = [['cycle', '초'], ['green', '초']];
 
   function parseRows(text) {
     text = text.replace(/^\uFEFF/, '');
@@ -94,7 +95,8 @@
       .sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)));
     const config = {
       ...section('plan', meta),
-      road: { ...section('road', [['name', '공유 병목 이름']]),
+      road: { ...section('road', [['name', '교차로 접근부 이름']]),
+        ...(groups.has('signal') ? { signal: section('signal', signal) } : {}),
         bands: ordered('band').map(group => section(group, band)),
         blocks: ordered('limit').map(group => section(group, interval)) },
       sites: ['A', 'B'].map(id => ({
@@ -118,7 +120,8 @@
       }
     }
     add('plan', config, meta);
-    add('road', config.road, [['name', '공유 병목 이름']]);
+    add('road', config.road, [['name', '교차로 접근부 이름']]);
+    if (config.road.signal) add('signal', config.road.signal, signal);
     config.road.bands.forEach((values, i) => add('band' + (i + 1), values, band));
     config.road.blocks.forEach((values, i) => add('limit' + (i + 1), values, interval));
     config.sites.forEach(site => add(site.id, site, site.id === 'B' ? [...sites, ['maxGap', '분']] : sites));

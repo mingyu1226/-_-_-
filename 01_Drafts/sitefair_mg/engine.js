@@ -4,6 +4,10 @@
 
   const DAY = 1440;
   const EPS = 1e-8;
+  const defaultSignal = Object.freeze({ cycle: 120, green: 45 });
+  const signalFor = road => road.signal ?? defaultSignal;
+  const isGreen = (signal, second) => second % signal.cycle < signal.green;
+  const modeledApproach = request => request.state.site.shared && request.leg === 'in';
   const fieldLimits = {
     volume: [0.1, 30000], payload: [0.1, 100], rate: [0.1, 2000], storage: [0.1, 30000],
     fleet: [1, 60, true], interval: [1, 180, true], lead: [0, 180, true],
@@ -36,6 +40,9 @@
         !Array.isArray(road.blocks) || road.blocks.length > 5) {
       throw new Error('공유 구간 이름, 용량 시간대 1–10개, 제한시간 최대 5개를 입력하세요.');
     }
+    const signal = signalFor(road);
+    numeric(signal.cycle, [30, 300, true], '신호 주기(초)');
+    numeric(signal.green, [5, signal.cycle - 5, true], '동향 유효녹색(초)');
     let boundary = 0;
     for (const band of road.bands) {
       if (!band || band.from !== boundary) throw new Error('용량 시간대는 00:00부터 빠짐없이 시간순으로 이어져야 합니다.');
@@ -74,15 +81,21 @@
   }
 
   function prepareRoad(road) {
-    const slots = new Uint16Array(DAY);
+    const slots = Array.from({ length: DAY }, () => []);
     const blocked = new Uint8Array(DAY);
+    const signal = signalFor(road);
+    const creditPerPass = 3600 * signal.green;
     let remaining = 0;
     for (const band of road.bands) {
-      const residual = Math.max(0, band.capacity - band.background);
-      for (let t = band.from; t < band.to; t++) {
-        remaining += residual;
-        slots[t] = Math.floor(remaining / 60);
-        remaining %= 60;
+      const creditPerGreenSecond = Math.max(0, band.capacity - band.background) * signal.cycle;
+      if (creditPerGreenSecond === 0) continue;
+      for (let second = band.from * 60; second < band.to * 60; second++) {
+        if (!isGreen(signal, second)) continue;
+        remaining += creditPerGreenSecond;
+        while (remaining >= creditPerPass) {
+          slots[Math.floor(second / 60)].push(second % 60);
+          remaining -= creditPerPass;
+        }
       }
     }
     for (const block of road.blocks) blocked.fill(1, block.from, block.to);
@@ -113,19 +126,22 @@
     return { state, job, leg, ready: t, record };
   }
 
-  function pass(request, t, road, slotOrder) {
+  function pass(request, t, road, slotSecond, slotOrder) {
     const { state, job, leg, ready, record } = request;
+    const second = slotSecond ?? 0;
     if (record) {
       record.passed = t;
+      record.passedAt = t * 60 + second;
       if (slotOrder !== undefined) record.slotOrder = slotOrder;
     }
-    if (state.site.shared) {
+    if (modeledApproach(request)) {
       state.passages++;
       if (road.blocked[t]) state.blockedPassages++;
-      state.roadWait += t - ready;
+      state.roadWait += t - ready + second / 60;
     }
     if (leg === 'in') {
-      state.arrivals.push({ t: t + state.site.access, job });
+      // Work and gate events use whole minutes, so arrival is never served early.
+      state.arrivals.push({ t: t + state.site.access + Number(second > 0), job });
     } else {
       job.truck.available = t + state.site.turnaround;
     }
@@ -218,12 +234,12 @@
     if (finish !== null && finish > site.latest) reasons.push('작업 종료시각 초과');
     if (site.kind === 'pour' && state.maxGap > site.maxGap) reasons.push('연속 타설 중단 허용시간 초과');
     if (state.blockedPassages) reasons.push('공사차량 통행 제한시간 위반');
-    if (site.shared && passages !== trips * 2) reasons.push('당일 공유구간 통행 미완료');
+    if (site.shared && passages !== trips) reasons.push('당일 공유구간 통행 미완료');
     const truckCost = (state.roadWait + state.gateWait) * site.truckRate / 60;
     const equipmentCost = state.workIdle * site.equipmentRate / 60;
     const laborCost = state.workIdle * site.laborRate / 60;
     const changeCost = offset === 0 ? 0 : site.changeFixed + Math.abs(offset) * site.changeRate / 60;
-    const total = finish === null || (site.shared && passages !== trips * 2)
+    const total = finish === null || (site.shared && passages !== trips)
       ? null
       : Math.round(truckCost + equipmentCost + laborCost + changeCost);
     return {
@@ -253,13 +269,13 @@
       // Rotate same-minute priority by clock parity rather than always favoring A.
       if (requests.length > 1 && t % 2) requests.sort((a, b) => b.state.site.id.localeCompare(a.state.site.id));
       for (const request of requests) {
-        if (request.state.site.shared && !free) queue.push(request);
+        if (modeledApproach(request) && !free) queue.push(request);
         else pass(request, t, road);
       }
       let a = 0;
       let b = 0;
-      for (let order = 0; order < road.slots[t] && queue.length; order++) {
-        pass(queue.shift(), t, road, order);
+      for (let order = 0; order < road.slots[t].length && queue.length; order++) {
+        pass(queue.shift(), t, road, road.slots[t][order], order);
       }
       if (hasRoad && !free) {
         for (const request of queue) {
@@ -267,8 +283,8 @@
           else b++;
         }
         // Overlap counts simultaneous segment demand, including simultaneous passages without queue.
-        const requestedA = requests.some(request => request.state.site.shared && request.state.site.id === 'A');
-        const requestedB = requests.some(request => request.state.site.shared && request.state.site.id === 'B');
+        const requestedA = requests.some(request => modeledApproach(request) && request.state.site.id === 'A');
+        const requestedB = requests.some(request => modeledApproach(request) && request.state.site.id === 'B');
         const hadA = a > 0 || requestedA || queuedA > 0;
         const hadB = b > 0 || requestedB || queuedB > 0;
         if (hadA && hadB) overlap++;
@@ -278,7 +294,7 @@
         if (trace && (hadA || hadB)) trace.push({ t, a, b, hadA, hadB });
       }
       if (states.every(state => state.finish !== null &&
-          (!state.site.shared || state.passages === state.trips * 2))) break;
+          (!state.site.shared || state.passages === state.trips))) break;
     }
     return { sites: states.map(summarize), overlap, peakQueue, trace };
   }
@@ -292,8 +308,8 @@
       const alone = simulate(config, road, offsets, [i]).sites[0];
       const free = simulate(config, road, offsets, [i], { free: true }).sites[0];
       return {
-        alone, free, extraRoad: alone.passages === site.trips * 2 || !config.sites[i].shared
-          ? (site.passages === site.trips * 2 || !config.sites[i].shared ? site.roadWait - alone.roadWait : null)
+        alone, free, extraRoad: alone.passages === site.trips || !config.sites[i].shared
+          ? (site.passages === site.trips || !config.sites[i].shared ? site.roadWait - alone.roadWait : null)
           : null,
         extraFinish: signedDelta(site.finish, alone.finish),
         extraIdle: site.finish !== null && alone.finish !== null ? site.workIdle - alone.workIdle : null,
@@ -393,7 +409,7 @@
     return { ...result, causes: diagnostics(config, road, result, offsets) };
   }
 
-  const engine = { evaluate, inspect, validate };
+  const engine = { evaluate, inspect, validate, signalFor, isGreen };
   if (typeof module !== 'undefined' && module.exports) module.exports = engine;
   else root.SiteFair = engine;
 })(globalThis);
