@@ -254,6 +254,12 @@ tbody tr:last-child > * { border-bottom: 0; }
 .map-a { top: 7%; left: 6%; color: var(--mint); border-color: #5d9785; }
 .map-b { top: 70%; left: 66%; color: var(--lilac); border-color: #807ab8; }
 .map-bus { top: 27%; left: 73%; font-size: .69rem; color: #f6db9b; border-color: #837454; }
+.gate-status {
+  display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 8px;
+  padding: 5px 7px; border-radius: 6px; margin-top: 6px; color: var(--board-muted);
+  background: #1b2c41; border: 1px solid #3a4d69; font-size: .75rem;
+}
+.gate-status strong { color: #e9d3ad; font-weight: 720; }
 .queue-detail { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 3px 12px; margin: 7px 0; color: var(--board-muted); font-size: .75rem; }
 .queue-detail .legend-dot.a { background: var(--mint); }
 .queue-detail .legend-dot.b { background: var(--lilac); }

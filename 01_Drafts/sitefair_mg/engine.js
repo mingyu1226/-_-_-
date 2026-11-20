@@ -113,9 +113,12 @@
     return { state, job, leg, ready: t, record };
   }
 
-  function pass(request, t, road) {
+  function pass(request, t, road, slotOrder) {
     const { state, job, leg, ready, record } = request;
-    if (record) record.passed = t;
+    if (record) {
+      record.passed = t;
+      if (slotOrder !== undefined) record.slotOrder = slotOrder;
+    }
     if (state.site.shared) {
       state.passages++;
       if (road.blocked[t]) state.blockedPassages++;
@@ -255,7 +258,9 @@
       }
       let a = 0;
       let b = 0;
-      for (let slot = road.slots[t]; slot > 0 && queue.length; slot--) pass(queue.shift(), t, road);
+      for (let order = 0; order < road.slots[t] && queue.length; order++) {
+        pass(queue.shift(), t, road, order);
+      }
       if (hasRoad && !free) {
         for (const request of queue) {
           if (request.state.site.id === 'A') a++;

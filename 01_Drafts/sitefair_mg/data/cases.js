@@ -25,18 +25,18 @@
     provenance: 'assumed',
     source: '가상 인접 현장. 환경분쟁조정사례집 제32집(PDF 379쪽)의 차종·일평균 운행 규모와 TfL 물류계획 지침의 항목 구성을 참고했습니다. 이 사례의 도로·작업·배차·비용·시각은 모두 시나리오 가정입니다.',
     step: 5,
-    road: { name: '공유 진입 병목', bands, blocks: [] },
+    road: { name: '공용 1차로 진입점', bands, blocks: [] },
     sites: [earth, pour]
   };
   const cases = [
     {
-      id: 'separate', title: '01 · 중첩 없음',
+      id: 'separate', title: '01 · 별도 경로 대조',
       description: '작업 시간이 같아도 B현장이 별도 경로를 사용하면 서로의 추가 지연은 0입니다.',
       config: { ...base, sites: [{ ...earth, flex: 0 }, { ...pour, shared: false, flex: 0 }] }
     },
     {
       id: 'overlap', title: '02 · 중첩 영향',
-      description: '동일 시간에 토사 반출과 레미콘 반입이 겹칩니다. 각 현장의 단독 운영 결과와 비교합니다.',
+      description: '토사 반출과 레미콘 반입이 교행이 제한된 공용 1차로에서 겹칩니다. 각 현장의 단독 운영 결과와 비교합니다.',
       config: { ...base, sites: [{ ...earth, flex: 0 }, { ...pour, flex: 0 }] }
     },
     {

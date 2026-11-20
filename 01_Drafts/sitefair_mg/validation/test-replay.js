@@ -102,3 +102,22 @@ test('Illustrated traffic depends only on the background demand and shared time'
   assert.deepEqual(backgroundTraffic(340, 530), traffic);
   assert.notDeepEqual(backgroundTraffic(340, 531), traffic);
 });
+
+test('Opposite approaches use a single replay lane in the recorded discharge order', () => {
+  const config = scenario('overlap');
+  const { baseline } = engine.evaluate(config);
+  const peakSamples = config.sites.map((site, i) => replay.sampleSite(site, baseline.sites[i], 615));
+  const peak = replay.gateTraffic(peakSamples, 615);
+  assert.equal(peak.waiting.eastbound.length + peak.waiting.westbound.length, 5);
+  assert.equal(peak.passages.length, 0);
+  assert.equal(peak.crossing, null);
+
+  config.road.bands = [{ from: 0, to: 1440, capacity: 120, background: 0 }];
+  const wide = engine.evaluate(config).baseline;
+  const samples = config.sites.map((site, i) => replay.sampleSite(site, wide.sites[i], 530));
+  assert.deepEqual(replay.gateTraffic(samples, 530).passages.map(p => [p.site, p.direction, p.slotOrder]),
+    [[0, -1, 0], [1, 1, 1]]);
+  assert.equal(replay.gateTraffic(samples, 530.125).crossing.direction, -1);
+  assert.equal(replay.gateTraffic(samples, 530.375).crossing.direction, 1);
+  assert.equal(replay.gateTraffic(samples, 530.75).crossing, null);
+});

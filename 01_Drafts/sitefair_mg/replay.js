@@ -22,8 +22,10 @@
     let gateQueue = 0;
     let servicing = 0;
     const waiting = [];
+    const passages = [];
     for (const request of requests) {
-      const { leg, ready, passed, serviceStart, trip } = request;
+      const { leg, ready, passed, serviceStart, trip, slotOrder } = request;
+      if (passed === Math.floor(time) && slotOrder !== undefined) passages.push({ leg, trip, slotOrder });
       if (settings.shared && ready <= time && (passed === null || passed > time)) {
         roadQueue++;
         waiting.push({ trip, leg, ready });
@@ -45,7 +47,7 @@
     return {
       phase: frame?.phase ?? 'scheduled', worked: frame?.worked ?? 0,
       handled: frame?.handled ?? 0, stock: frame?.stock ?? 0,
-      roadQueue, inboundQueue, outboundQueue, waiting, movements, gateQueue, servicing
+      roadQueue, inboundQueue, outboundQueue, waiting, passages, movements, gateQueue, servicing
     };
   }
 
@@ -74,6 +76,7 @@
   const mapWidth = 720;
   const mapHeight = 410;
   const playbackMinutesPerSecond = 6;
+  const displayedPassageFraction = .5;
   let cityLayer;
   const sitesOnMap = [
     { x: 34, y: 35, gate: 152, entry: 153, end: 122, bypass: 270, bend: 113 },
@@ -245,7 +248,62 @@
     return cityLayer;
   }
 
-  function drawMap(ctx, config, samples, restricted, traffic) {
+  function directionFor(site, leg) {
+    return (site === 1) === (leg === 'in') ? 1 : -1;
+  }
+
+  function gateTraffic(samples, position) {
+    const waiting = { eastbound: [], westbound: [] };
+    const passages = [];
+    for (const [site, sample] of samples.entries()) {
+      for (const event of sample.waiting) {
+        const direction = directionFor(site, event.leg);
+        waiting[direction === 1 ? 'eastbound' : 'westbound'].push({ ...event, site, direction });
+      }
+      for (const event of sample.passages) {
+        passages.push({ ...event, site, direction: directionFor(site, event.leg) });
+      }
+    }
+    for (const row of Object.values(waiting)) row.sort((a, b) => a.ready - b.ready);
+    passages.sort((a, b) => a.slotOrder - b.slotOrder);
+    const step = (position % 1) * passages.length / displayedPassageFraction;
+    const index = Math.floor(step);
+    const current = passages[index];
+    return {
+      waiting, passages,
+      crossing: current ? { ...current, progress: step - index } : null
+    };
+  }
+
+  function drawGate(ctx, control, restricted) {
+    const left = 274;
+    const right = 446;
+    const lane = 207;
+    plate(ctx, left, lane - 12, right - left, 24, 3, restricted ? '#623b45' : '#39566b', '#98b4cb');
+    for (const side of [-1, 1]) {
+      const y = lane + side * 17;
+      line(ctx, [[left - 7, y], [right + 7, y]], '#694c35', 5);
+      line(ctx, [[left - 7, y], [right + 7, y]], '#e6b362', 2.5, [6, 5]);
+    }
+    for (const [x, row, direction, y] of [
+      [left - 8, control.waiting.eastbound, 1, 195],
+      [right + 8, control.waiting.westbound, -1, 219]
+    ]) {
+      line(ctx, [[x, y - 8], [x, y + 8]], '#f5d7a7', 2.5);
+      const active = control.crossing?.direction === direction;
+      plate(ctx, x - 4, y - 11, 8, 5, 2, active ? '#77f3bf' : '#f5a67e', '#243446');
+      row.slice(0, 5).forEach((event, i) => {
+        truck(ctx, x - direction * (19 + i * 34), y, event.site, direction > 0 ? 0 : Math.PI, true);
+      });
+    }
+    if (control.crossing) {
+      const { site, direction, progress } = control.crossing;
+      const x = direction > 0 ? left + progress * (right - left) : right - progress * (right - left);
+      truck(ctx, x, lane, site, direction > 0 ? 0 : Math.PI);
+    }
+  }
+
+  function drawMap(ctx, config, samples, restricted, traffic, control, position) {
     if (!ctx) return;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
     ctx.drawImage(cityBackground(), 0, 0, mapWidth, mapHeight);
@@ -259,23 +317,15 @@
       line(ctx, route, '#9aabbd', 1, [5, 5]);
     }
     plate(ctx, 18, 151, 684, 111, 10, '#35455c', '#62748a');
-    line(ctx, [[28, 207], [692, 207]], '#aabac9', 1.5, [9, 7]);
-    for (const y of [182, 231]) line(ctx, [[28, y], [692, y]], '#8194ad', 1, [7, 7]);
+    for (const y of [181, 232]) {
+      line(ctx, [[28, y], [692, y]], '#7a90a6', 1.3, [7, 7]);
+    }
     for (const [i, site] of config.sites.entries()) {
       if (!site.shared) continue;
       const { gate, entry } = sitesOnMap[i];
       line(ctx, [[gate - 12, entry], [gate + 12, entry]], accents[i], 2);
     }
-    plate(ctx, 265, 184, 190, 45, 5, restricted ? '#653c45' : '#456077', restricted ? '#f2a3a6' : '#7e9fba');
-    line(ctx, [[272, 207], [448, 207]], '#b5c7d6', 1, [7, 6]);
-    for (const [y, leg, sign] of [[194, 'in', 1], [220, 'out', -1]]) {
-      const next = samples.flatMap((site, i) =>
-        site.waiting.filter(item => item.leg === leg).map(item => ({ ...item, site: i }))
-      ).sort((a, b) => a.ready - b.ready);
-      next.slice(0, 5).forEach((entry, j) => {
-        truck(ctx, (sign === 1 ? 433 : 287) - sign * j * 35, y, entry.site, sign === 1 ? 0 : Math.PI, true);
-      });
-    }
+    drawGate(ctx, control, restricted);
     if (traffic.length) {
       if (traffic.some(vehicle => vehicle.kind === 'bus')) {
         plate(ctx, 498, 134, 98, 19, 4, '#35465b', '#8d7c56');
@@ -289,10 +339,18 @@
       const shared = config.sites[i].shared;
       for (const move of now.movements) {
         const towardSite = move.leg === 'in';
-        const progress = towardSite ? move.progress : 1 - move.progress;
+        const currentPassage = shared && towardSite ? control.passages.find(event =>
+          event.site === i && event.leg === 'in' && event.trip === move.trip) : null;
+        const crossingEnd = currentPassage
+          ? displayedPassageFraction * (currentPassage.slotOrder + 1) / control.passages.length : 0;
+        const minuteFraction = position % 1;
+        if (minuteFraction < crossingEnd) continue;
+        const arrivalProgress = currentPassage
+          ? (minuteFraction - crossingEnd) / (1 - crossingEnd) / config.sites[i].access : move.progress;
+        const progress = towardSite ? arrivalProgress : 1 - move.progress;
         const side = towardSite ? -7 : 7;
-        const turnY = shared ? (i ? 220 : 194) : bend;
-        const routeX = shared ? (i ? 458 : 262) : bypass;
+        const turnY = shared ? (towardSite === (i === 1) ? 195 : 219) : bend;
+        const routeX = shared ? (i ? 457 : 263) : bypass;
         const horizontal = Math.abs(gate - routeX);
         const vertical = Math.abs(end - turnY);
         const distance = progress * (horizontal + vertical);
@@ -335,23 +393,29 @@
     container.innerHTML = '<div class="scene-head"><div class="scene-heading"><h3>' + label + '</h3>' +
       (shift ? '<span>' + shift + '</span>' : '') + '</div><span data-count class="scene-queue"></span></div>' +
       '<div class="scene-map"><canvas width="1440" height="820" aria-hidden="true"></canvas>' +
-      '<span class="map-pill map-road">공유 병목</span><span data-capacity class="map-pill map-capacity"></span>' +
+      '<span class="map-pill map-road">공용 1차로 · 교행 제한</span><span data-capacity class="map-pill map-capacity"></span>' +
       '<span class="map-pill map-a">A · 덤프트럭</span><span class="map-pill map-b">B · 레미콘</span>' +
       '<span data-stop class="map-pill map-bus" hidden>버스 정류장</span></div>' +
-      '<div data-queue-detail class="queue-detail"></div><div data-sites class="scene-sites"></div>';
+      '<div data-gate class="gate-status"></div><div data-queue-detail class="queue-detail"></div>' +
+      '<div data-sites class="scene-sites"></div>';
     const find = selector => container.querySelector(selector);
     return {
       ctx: find('canvas').getContext('2d'), count: find('[data-count]'), capacity: find('[data-capacity]'),
-      queueDetail: find('[data-queue-detail]'), sites: find('[data-sites]'), stop: find('[data-stop]')
+      queueDetail: find('[data-queue-detail]'), sites: find('[data-sites]'), stop: find('[data-stop]'), gate: find('[data-gate]')
     };
   }
 
   function paintPanel(panel, config, results, position, updateLabels, showTraffic) {
     const { samples, total, restricted, capacity, background } = sceneData(config, results, position);
-    drawMap(panel.ctx, config, samples, restricted, showTraffic ? backgroundTraffic(background, position) : []);
+    const gate = gateTraffic(samples, position);
+    drawMap(panel.ctx, config, samples, restricted, showTraffic ? backgroundTraffic(background, position) : [], gate, position);
     if (!updateLabels) return;
     panel.stop.hidden = !showTraffic || background < 80;
-    panel.count.innerHTML = '병목 대기 <b>' + total + '대</b>';
+    panel.count.innerHTML = '진입 전 대기 <b>' + total + '대</b>';
+    const [westSide, eastSide] = [gate.waiting.eastbound.length, gate.waiting.westbound.length];
+    const passed = gate.passages.length;
+    const status = passed ? '이번 분 통과 ' + passed + '대' : total ? '이번 분 공사차량 통과 배정 없음' : '공사차량 진입 대기 없음';
+    panel.gate.innerHTML = '<span>서측 ' + westSide + '대 · 동측 ' + eastSide + '대</span><strong>' + status + '</strong>';
     panel.count.classList.toggle('busy', total > 0);
     panel.capacity.textContent = restricted ? '통행 제한시간' : capacity === null ? '운영일 종료' : '여유 ' + capacity + '대/시';
     panel.queueDetail.innerHTML = samples.map((now, i) => '<span><i class="legend-dot ' + config.sites[i].id.toLowerCase() +
@@ -391,7 +455,7 @@
       '<button type="button" class="btn subtle" data-reset>처음</button>' +
       '<button type="button" class="btn subtle" data-peak>' + (candidate ? '대기열 차이' : '최대 대기열') + '</button>' +
       '<button type="button" class="btn subtle" data-end>종료 시점</button>' +
-      '<label for="replay-speed">배속</label><select id="replay-speed">' +
+      '<label for="replay-speed">배속</label><select id="replay-speed" title="1배는 실제 1초당 모의 6분">' +
       '<option value="0.5">0.5배</option><option value="1" selected>1배</option>' +
       '<option value="1.5">1.5배</option><option value="2">2배</option></select>' +
       '<label class="traffic-toggle"><input type="checkbox" data-traffic checked><i aria-hidden="true"></i>버스·승용차 표시</label>' +
@@ -399,7 +463,7 @@
       bounds.start + '" max="' + bounds.end + '" step="1" aria-label="시뮬레이션 시각"><span>' +
       clock(bounds.end) + '</span></div></div>' +
       impactMarkup(baseline, candidate) +
-      '<p class="replay-note">1배는 실제 1초당 모의 6분입니다. 도시 배치는 가상이며 버스·승용차는 시연용입니다.</p>';
+      '<p class="replay-note">공용 1차로를 가정한 계산입니다. 통과 동작은 분 단위 기록을 재생합니다. 버스·승용차는 주변 도로 연출입니다.</p>';
     const find = selector => target.querySelector(selector);
     const output = find('[data-clock]');
     const time = find('[data-time]');
@@ -509,7 +573,7 @@
     };
   }
 
-  const replay = { mount, sampleSite, simulationBounds, advancePlayback, backgroundTraffic };
+  const replay = { mount, sampleSite, simulationBounds, advancePlayback, backgroundTraffic, gateTraffic };
   if (typeof module !== 'undefined' && module.exports) module.exports = replay;
   else root.SiteFairReplay = replay;
 })(globalThis);
