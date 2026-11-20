@@ -152,3 +152,27 @@ test('Lower general traffic demand reduces queueing with the same work plan', ()
   assert.deepEqual(lighter.sites.map(site => site.worked), busy.sites.map(site => site.worked));
   for (const [i, site] of lighter.sites.entries()) assert.ok(site.roadWait < busy.sites[i].roadWait);
 });
+
+test('05: full-day plans independently simulate 64 arrivals and preserve work volume', () => {
+  const { baseline, best, causes } = engine.evaluate(plan('day'));
+  assert.deepEqual(causes.map(site => site.extraFinish), [16, 28]);
+  assert.deepEqual(best.offsets, [60, -30]);
+  for (const result of [baseline, best]) {
+    assert.deepEqual(result.sites.map(site => site.passages), [32, 32]);
+    assert.deepEqual(result.sites.map(site => site.worked), [288, 192]);
+  }
+  assert.deepEqual(baseline.sites.map(site => site.finish), [849, 920]);
+  assert.deepEqual(best.sites.map(site => site.finish), [893, 862]);
+  assert.deepEqual(best.sites.map(site => site.successorDelay), [0, 0]);
+  assert.deepEqual(best.gains, [140800, 312862]);
+});
+
+test('05: more spare road capacity removes the finish-time impact and joint savings', () => {
+  const config = plan('day');
+  for (const band of config.road.bands) band.background = Math.min(425, band.background);
+  const result = engine.evaluate(config);
+  assert.deepEqual(result.baseline.sites.map(site => site.worked), [288, 192]);
+  assert.deepEqual(result.causes.map(site => site.extraFinish), [0, 0]);
+  assert.equal(result.winCount, 0);
+  assert.equal(result.best, null);
+});

@@ -48,6 +48,31 @@
       id: 'limit', title: '04 · 검증 실패 사례',
       description: 'B현장의 연속 타설 허용시간을 1분으로 가정합니다. 비용만 보고 채택하면 중단 제약을 놓칠 수 있습니다.',
       config: { ...base, sites: [{ ...earth }, { ...pour, maxGap: 1 }] }
+    },
+    {
+      id: 'day', title: '05 · 하루 작업 조율',
+      description: '토사 288m³와 레미콘 192m³, 차량 진입 64회. 오전과 오후의 도로 여유가 다른 하루 작업을 비교합니다.',
+      config: {
+        ...base,
+        source: '국내 택지 가상 사례. 토공 288m³·타설 192m³를 하루에 처리합니다. 08:30–10:30 동향 잔여 8대/시, 13:30–15:30 잔여 12대/시는 혼잡을 비교하기 위한 가정입니다. 물량·차량 순환·단가·신호·교통수요는 실측값이 아니며, 단가는 사례 03과 같습니다.',
+        step: 15,
+        road: {
+          ...base.road,
+          bands: [
+            { from: 0, to: 510, capacity: 460, background: 400 },
+            { from: 510, to: 630, capacity: 460, background: 452 },
+            { from: 630, to: 810, capacity: 460, background: 425 },
+            { from: 810, to: 930, capacity: 460, background: 448 },
+            { from: 930, to: 1440, capacity: 460, background: 415 }
+          ]
+        },
+        sites: [
+          { ...earth, volume: 288, storage: 18, fleet: 6, interval: 10, turnaround: 36,
+            start: 510, earliest: 480, predecessor: 480, latest: 1050, successor: 920, flex: 60 },
+          { ...pour, volume: 192, fleet: 6, interval: 10, turnaround: 40,
+            start: 510, earliest: 480, predecessor: 480, latest: 1050, successor: 910, flex: 90 }
+        ]
+      }
     }
   ];
   if (typeof module !== 'undefined' && module.exports) module.exports = cases;

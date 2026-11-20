@@ -385,7 +385,7 @@
     return '<div class="replay-impact">' +
       '<div><span>최대 병목 대기</span><strong>' + baseline.peakQueue + '대 → ' + candidate.peakQueue + '대</strong></div>' +
       '<div><span>후속작업 지연 · A / B</span><strong>' + delay(baseline) + ' → ' + delay(candidate) + '</strong></div>' +
-      '<div><span>증분비용 절감</span><strong>' + saving + '</strong></div></div>';
+      '<div><span>모형상 비용 차이 · 기존 − 조정</span><strong>' + saving + '</strong></div></div>';
   }
 
   function advancePlayback(position, elapsedMs, multiplier, end) {

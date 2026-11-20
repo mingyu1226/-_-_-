@@ -330,18 +330,24 @@ function paintResult() {
   const newIssues = candidate ? restrictions(candidate.sites) : [];
   const previewState = candidate ? (!candidate.valid ? '제약 위반' : candidate.bothGain && candidate.win ? '양측 절감' :
     candidate.win ? '양측 무손실' : '협의 필요') : result.count ? '추천안 없음' : '변경 범위 없음';
-  const benefit = (gain, index) => metric(plan.sites[index].id + '현장 순이익',
-    gain === null || gain === undefined ? '—' : signed(gain, money) + ' <small>원</small>',
-    '기존 증분비용 − 조정 증분비용', gain > 0);
+  const benefit = index => {
+    const gain = candidate?.gains[index];
+    const original = baseline.sites[index].cost.total;
+    const adjusted = candidate?.sites[index].cost.total;
+    return metric(plan.sites[index].id + '현장 비용 차이',
+      gain == null ? '—' : signed(gain, money) + ' <small>원</small>',
+      gain == null ? '기존 − 조정 모형 비용' : '모형 비용 ' + number(original, money) + ' → ' + number(adjusted, money) + '원',
+      gain > 0);
+  };
   const actionText = candidate
     ? 'A ' + signed(candidate.offsets[0]) + '분 · B ' + signed(candidate.offsets[1]) + '분'
     : result.count ? '입력 조건에서 추천 기준 미충족' : '각 현장의 변경 범위가 0분입니다.';
   const warning = !candidate && !best && result.count > 0
-    ? (!hasCostBaseline ? '기존 계획의 증분비용을 확정할 수 없어 순이익을 판단할 수 없습니다.' : result.validCount ? '시공 제약을 통과한 대안 중 두 현장의 무손실 기준을 충족한 안이 없습니다.' :
+    ? (!hasCostBaseline ? '기존 계획의 모형 비용을 계산할 수 없어 절감액을 비교할 수 없습니다.' : result.validCount ? '시공 제약을 통과한 대안 중 두 현장의 무손실 기준을 충족한 안이 없습니다.' :
       '탐색한 대안이 모두 시공·운행 제약을 위반했습니다.') : '';
   $('output').innerHTML = '<article class="panel replay" id="replay"></article><div class="cards">' +
     metric('현재 비교 상태', previewState, actionText, candidate?.win) +
-    benefit(candidate?.gains[0], 0) + benefit(candidate?.gains[1], 1) + '</div>' +
+    benefit(0) + benefit(1) + '</div>' +
     (oldIssues.length || newIssues.length || warning ? '<div class="callout warn">' +
       (warning ? '<p>' + warning + '</p>' : '') +
       (oldIssues.length ? '<p>기존 계획 점검 · ' + escape(oldIssues.join(' / ')) + '</p>' : '') +
@@ -349,7 +355,7 @@ function paintResult() {
       '</div>' : '') +
     '<details class="panel table-panel analysis-details"><summary>계산 내역·차량 기록</summary>' +
     '<div class="dashboard-grid">' + renderTimeline(baseline, candidate) + renderOverlap(baseline, candidate) + '</div>' +
-    '<article class="panel table-panel"><h3>현장 간 추가 지연</h3><p class="caption">두 현장이 함께 운영할 때와 각 현장 단독 운영을 비교합니다.' +
+    '<article class="panel table-panel"><h3>현장 간 추가 지연</h3><p class="caption">내 현장 배차와 일반 교통을 고정하고, 상대 현장 차량을 넣었을 때와 뺐을 때의 차이를 계산합니다.' +
     (candidate ? ' 수치는 기존 → 조정 순서입니다.' : '') + '</p>' + impactTable(baseline, candidate) + '</article>' +
     '<article class="panel table-panel"><h3>현장별 작업·비용 비교</h3>' + comparisonTable(baseline, candidate) +
     detailTrace(baseline, candidate) + '<p class="caption">입력 출처·가정 · ' + escape(plan.source) + '</p></article>' +
@@ -518,7 +524,7 @@ function uploadStatus(message, error = false) {
 }
 
 $('run-demo').addEventListener('click', () => {
-  selectCase('win');
+  selectCase('day');
   $('replay').scrollIntoView({ block: 'start' });
 });
 
@@ -590,7 +596,7 @@ $('export-plan').addEventListener('click', () => {
 });
 
 $('template-csv').addEventListener('click', () => {
-  const example = SiteFairCases.find(item => item.id === 'win');
+  const example = SiteFairCases.find(item => item.id === 'day');
   downloadFile(SiteFairPlanFiles.template(example.config), 'sitefair-demo.csv', 'text/csv;charset=utf-8');
   uploadStatus('받은 sitefair-demo.csv를 그대로 가져오면 파일 입력을 시험할 수 있습니다.');
 });
@@ -655,4 +661,4 @@ $('direct-ai').addEventListener('click', async () => {
 
 $('case-select').innerHTML = '<option value="">사용자 계획</option>' +
   SiteFairCases.map(sample => '<option value="' + sample.id + '">' + escape(sample.title) + '</option>').join('');
-selectCase('win');
+selectCase('day');
