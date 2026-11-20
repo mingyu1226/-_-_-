@@ -19,6 +19,8 @@ STATIC = {
     "/style.css": "style.css",
     "/app.js": "app.js",
     "/engine.js": "engine.js",
+    "/plan-files.js": "plan-files.js",
+    "/replay.js": "replay.js",
     "/data/cases.js": "data/cases.js",
 }
 SCHEMA = {

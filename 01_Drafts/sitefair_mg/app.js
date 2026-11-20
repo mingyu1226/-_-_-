@@ -15,6 +15,8 @@ let manualOffsets;
 let aiCandidates = [];
 let apiConfigured = false;
 let revision = 0;
+let disposeReplay;
+let importVersion = 0;
 
 const clock = minutes => minutes === null || !Number.isFinite(minutes) ? '—' :
   (minutes < 0 ? '−' : '') + String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0') + ':' +
@@ -301,7 +303,7 @@ function alternatives(selected) {
     (keys.length ? '<p class="caption">제외 이유(중복 집계) · ' + keys.map(([key, count]) => escape(key) + ' ' + count + '건').join(' · ') + '</p>' : '') +
     (!result.best && result.near.length ? '<p class="caption">제약을 통과한 후보의 예 · A ' +
       signed(result.near[0].gains[0], money) + '원 / B ' + signed(result.near[0].gains[1], money) + '원</p>' : '') +
-    '<div class="candidate-controls">' +
+    '<div class="candidate-controls" id="candidate-controls">' +
     (choices ? '<label class="control" for="candidate-list">추천 후보<select id="candidate-list"><option value="">선택</option>' +
       choices + '</select></label>' : '') +
     field('manual-a', 'A 변경 (분)', manualOffsets[0]) + field('manual-b', 'B 변경 (분)', manualOffsets[1]) +
@@ -312,6 +314,7 @@ function alternatives(selected) {
 }
 
 function paintResult() {
+  disposeReplay?.();
   const { baseline, best } = result;
   const hasCostBaseline = baseline.sites.every(site => site.cost.total !== null);
   const candidate = comparison;
@@ -336,12 +339,15 @@ function paintResult() {
       (oldIssues.length ? '<p>기존 계획 점검 · ' + escape(oldIssues.join(' / ')) + '</p>' : '') +
       (newIssues.length ? '<p>조정안 점검 · ' + escape(newIssues.join(' / ')) + '</p>' : '') +
       '</div>' : '') +
+    '<article class="panel replay" id="replay"></article>' +
+    '<details class="panel table-panel analysis-details"><summary>계산 내역·차량 기록</summary>' +
     '<div class="dashboard-grid">' + renderTimeline(baseline, candidate) + renderOverlap(baseline, candidate) + '</div>' +
     '<article class="panel table-panel"><h3>현장 간 추가 지연</h3><p class="caption">두 현장이 함께 운영할 때와 각 현장 단독 운영을 비교합니다.' +
     (candidate ? ' 수치는 기존 → 조정 순서입니다.' : '') + '</p>' + impactTable(baseline, candidate) + '</article>' +
     '<article class="panel table-panel"><h3>현장별 작업·비용 비교</h3>' + comparisonTable(baseline, candidate) +
     detailTrace(baseline, candidate) + '<p class="caption">입력 출처·가정 · ' + escape(plan.source) + '</p></article>' +
-    alternatives(candidate);
+    '</details>' + alternatives(candidate);
+  disposeReplay = SiteFairReplay.mount($('replay'), plan, baseline, candidate);
 }
 
 function compare(offsets) {
@@ -492,35 +498,74 @@ $('output').addEventListener('click', event => {
   }
 });
 
-$('import-plan').addEventListener('change', async event => {
-  const file = event.target.files[0];
+async function importPlan(file) {
   if (!file) return;
+  const version = ++importVersion;
+  const started = revision;
+  setStatus('plan-status', '계획 파일을 읽는 중입니다.');
   try {
-    if (file.size > 100000) throw new Error('계획 JSON은 100 KB 이하여야 합니다.');
-    const config = JSON.parse(await file.text());
+    if (file.size > 100000) throw new Error('계획 파일은 100 KB 이하여야 합니다.');
+    const extension = file.name.split('.').pop().toLowerCase();
+    if (!['csv', 'json'].includes(extension)) throw new Error('CSV 또는 JSON 파일을 선택하세요.');
+    const input = await file.text();
+    if (version !== importVersion || started !== revision) return;
+    const config = extension === 'csv' ? SiteFairPlanFiles.parse(input) : JSON.parse(input);
     run(config);
     paintForm(config);
-    $('case-description').textContent = '가져온 입력값으로 분석했습니다.';
+    $('case-description').textContent = file.name + '의 입력값으로 분석했습니다.';
     $('case-select').value = '';
+    $('results').scrollIntoView({ block: 'start' });
   } catch (error) {
-    setStatus('plan-status', '가져오기 실패 · ' + error.message, true);
-  } finally {
-    event.target.value = '';
+    if (version === importVersion && started === revision) setStatus('plan-status', '가져오기 실패 · ' + error.message, true);
   }
+}
+
+$('import-plan').addEventListener('change', event => {
+  const [file] = event.target.files;
+  event.target.value = '';
+  importPlan(file);
 });
+
+const uploadArea = $('upload-area');
+uploadArea.addEventListener('dragover', event => {
+  if (!event.dataTransfer.types.includes('Files')) return;
+  event.preventDefault();
+  uploadArea.classList.add('dragging');
+});
+uploadArea.addEventListener('dragleave', event => {
+  if (!uploadArea.contains(event.relatedTarget)) uploadArea.classList.remove('dragging');
+});
+uploadArea.addEventListener('drop', event => {
+  event.preventDefault();
+  uploadArea.classList.remove('dragging');
+  if (event.dataTransfer.files.length > 1) {
+    setStatus('plan-status', '계획 파일을 한 번에 하나씩 넣으세요.', true);
+    return;
+  }
+  importPlan(event.dataTransfer.files[0]);
+});
+
+function downloadFile(text, filename, type) {
+  const href = URL.createObjectURL(new Blob([text], { type }));
+  const link = document.createElement('a');
+  link.href = href;
+  link.download = filename;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(href), 1000);
+}
 
 $('export-plan').addEventListener('click', () => {
   try {
     const config = SiteFair.validate(readPlan());
-    const href = URL.createObjectURL(new Blob([JSON.stringify(config, null, 2) + '\n'], { type: 'application/json' }));
-    const link = document.createElement('a');
-    link.href = href;
-    link.download = 'sitefair-plan.json';
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(href), 1000);
+    downloadFile(JSON.stringify(config, null, 2) + '\n', 'sitefair-plan.json', 'application/json');
   } catch (error) {
     setStatus('plan-status', '저장 실패 · ' + error.message, true);
   }
+});
+
+$('template-csv').addEventListener('click', () => {
+  const example = SiteFairCases.find(item => item.id === 'win');
+  downloadFile(SiteFairPlanFiles.template(example.config), 'sitefair-plan-template.csv', 'text/csv;charset=utf-8');
 });
 
 $('make-prompt').addEventListener('click', () => {

@@ -7,6 +7,8 @@
   <title>SiteFair AI | 현장 간 공정 조율</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
+  <script defer src="plan-files.js"></script>
+  <script defer src="replay.js"></script>
   <script defer src="data/cases.js"></script>
   <script defer src="app.js"></script>
 </head>
@@ -42,6 +44,13 @@
             <button class="btn primary" type="submit">분석 실행</button>
           </div>
         </div>
+        <div class="upload-area" id="upload-area">
+          <div><strong>계획 파일로 분석</strong><p>CSV 또는 JSON을 이곳에 끌어 놓으면 시뮬레이션을 엽니다.</p></div>
+          <div class="file-actions">
+            <label class="btn secondary file-label">계획 파일 선택<input id="import-plan" type="file" accept=".csv,.json,text/csv,application/json"></label>
+            <button type="button" class="btn subtle" id="template-csv">예시 CSV 다운로드</button>
+          </div>
+        </div>
         <div id="quick"></div>
         <details class="input-details">
           <summary>물량·비용·도로 조건 편집</summary>
@@ -49,7 +58,6 @@
         </details>
         <div class="input-footer">
           <div class="file-actions">
-            <label class="btn subtle file-label">계획 JSON 가져오기<input id="import-plan" type="file" accept=".json,application/json"></label>
             <button type="button" class="btn subtle" id="export-plan">계획 JSON 저장</button>
           </div>
           <p id="plan-status" role="status" aria-live="polite"></p>
@@ -62,7 +70,7 @@
         <div><p class="eyebrow">공정·원가 분석</p><h2 id="results-title">기존 계획과 조정안</h2></div>
         <span class="pill neutral" id="evidence"></span>
       </div>
-      <div id="output" aria-live="polite"></div>
+      <div id="output"></div>
     </section>
 
     <section class="panel section-space" id="ai" aria-labelledby="ai-title">

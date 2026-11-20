@@ -99,14 +99,18 @@
       passages: 0, blockedPassages: 0,
       fleet: Array.from({ length: site.fleet }, (_, id) => ({ id, available: 0 })),
       arrivals: [], afterGate: [], gate: [], inService: null,
-      requests: details ? [] : null, loads: details ? [] : null
+      requests: details ? [] : null, loads: details ? [] : null, frames: details ? [] : null
     };
   }
 
   function createRequest(state, job, leg, t) {
     // The restriction concerns modeled times of passage through the controlled point.
-    state.requests?.push({ trip: job.id, truck: job.truck.id + 1, leg, ready: t, passed: null });
-    return { state, job, leg, ready: t, record: state.requests?.at(-1) };
+    const record = state.requests ? { trip: job.id, truck: job.truck.id + 1, leg, ready: t, passed: null } : null;
+    if (record) {
+      state.requests.push(record);
+      if (leg === 'in') job.inbound = record;
+    }
+    return { state, job, leg, ready: t, record };
   }
 
   function pass(request, t, road) {
@@ -151,16 +155,20 @@
         : site.storage - state.stock + EPS >= job.load;
       if (canHandle) {
         state.gate.shift();
+        if (job.inbound) job.inbound.serviceStart = t;
         state.gateWait += t - arrival;
         if (earth) state.stock = Math.max(0, state.stock - job.load);
         state.inService = { t: t + site.handling, job };
       }
     }
 
+    const wasFinished = state.finish !== null;
+    let phase = t < start ? 'scheduled' : state.workEnd === null ? 'unfinished' : 'handling';
     if (t >= start && t < DAY && state.workEnd === null) {
       const target = Math.min(site.volume - state.worked, site.rate / 60);
       const available = earth ? site.storage - state.stock : state.stock;
       const worked = Math.min(target, Math.max(0, available));
+      phase = worked <= EPS ? 'paused' : target - worked > EPS ? 'reduced' : 'working';
       if (target - worked > EPS) state.workIdle += (target - worked) / (site.rate / 60);
       if (worked > EPS) {
         state.firstWork ??= t;
@@ -178,6 +186,10 @@
     }
     if (state.workEnd !== null && t >= state.workEnd && state.handled === state.trips && state.finish === null) {
       state.finish = t;
+    }
+    if (state.frames && !wasFinished) {
+      if (state.finish !== null) phase = 'done';
+      state.frames.push({ t, phase, worked: state.worked, handled: state.handled, stock: state.stock });
     }
     while (state.dispatched < state.trips && Math.max(0, start - site.lead + state.dispatched * site.interval) <= t) {
       const truck = state.fleet.find(vehicle => vehicle.available <= t);
@@ -216,7 +228,7 @@
       roadWait: state.roadWait, gateWait: state.gateWait, workIdle: state.workIdle,
       maxGap: state.maxGap, successorDelay: finish === null ? null : Math.max(0, finish - site.successor),
       reasons, cost: { truck: truckCost, equipment: equipmentCost, labor: laborCost, change: changeCost, total },
-      requests: state.requests, loads: state.loads
+      requests: state.requests, loads: state.loads, frames: state.frames
     };
   }
 
