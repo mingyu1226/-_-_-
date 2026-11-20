@@ -85,3 +85,20 @@ test('Between-minute motion is interpolated while work and queue stay on engine 
   assert.equal(between.roadQueue, before.roadQueue);
   assert.equal(between.movements.find(move => move.trip === inbound.trip).progress, .5 / config.sites[0].access);
 });
+
+test('Playback multipliers advance from the current position and clamp at the end', () => {
+  const { advancePlayback } = replay;
+  assert.deepEqual([0.5, 1, 1.5, 2].map(rate => advancePlayback(500, 1000, rate, 646)),
+    [503, 506, 509, 512]);
+  assert.equal(advancePlayback(645, 1000, 2, 646), 646);
+});
+
+test('Illustrated traffic depends only on the background demand and shared time', () => {
+  const { backgroundTraffic } = replay;
+  assert.deepEqual(backgroundTraffic(0, 530), []);
+  assert.ok(backgroundTraffic(40, 530).every(vehicle => vehicle.kind === 'car'));
+  const traffic = backgroundTraffic(340, 530);
+  assert.ok(traffic.some(vehicle => vehicle.kind === 'bus'));
+  assert.deepEqual(backgroundTraffic(340, 530), traffic);
+  assert.notDeepEqual(backgroundTraffic(340, 531), traffic);
+});

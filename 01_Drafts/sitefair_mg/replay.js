@@ -71,9 +71,14 @@
   }
 
   const accents = ['#60f0bb', '#afaaff'];
-  const siteX = [176, 470];
-  const mapWidth = 640;
-  const mapHeight = 344;
+  const mapWidth = 720;
+  const mapHeight = 410;
+  const playbackMinutesPerSecond = 6;
+  let cityLayer;
+  const sitesOnMap = [
+    { x: 34, y: 35, gate: 152, entry: 153, end: 122, bypass: 270, bend: 113 },
+    { x: 471, y: 285, gate: 580, entry: 260, end: 291, bypass: 446, bend: 306 }
+  ];
 
   function plate(ctx, x, y, w, h, radius, fill, border) {
     ctx.beginPath();
@@ -120,94 +125,183 @@
     ctx.restore();
   }
 
+  function cityBlocks(ctx) {
+    const streets = [
+      [[282, 10], [282, 155]], [[486, 10], [486, 155]], [[721, 80], [285, 80]],
+      [[241, 258], [241, 405]], [[438, 258], [438, 405]], [[0, 327], [438, 327]]
+    ];
+    for (const street of streets) {
+      line(ctx, street, '#2d3e55', 15);
+      line(ctx, street, '#546781', 1, [4, 6]);
+    }
+    for (const [x, y, w, h] of [
+      [305, 21, 52, 43], [371, 18, 92, 46], [516, 23, 68, 41], [601, 28, 91, 35],
+      [504, 99, 49, 39], [566, 102, 49, 31], [639, 102, 54, 38],
+      [37, 277, 43, 34], [99, 278, 41, 34], [153, 273, 61, 38],
+      [30, 345, 62, 33], [109, 348, 102, 36], [268, 346, 68, 42], [352, 344, 62, 39]
+    ]) {
+      plate(ctx, x + 3, y + 4, w, h, 4, '#122237');
+      plate(ctx, x, y, w, h, 4, '#2a3c54', '#465d75');
+      plate(ctx, x + 6, y + 6, w - 12, h - 12, 2, '#30455e');
+      line(ctx, [[x + 9, y + 11], [x + w - 10, y + 11]], '#4e627d', 1);
+    }
+    for (const [x, y, w] of [[310, 96, 153], [266, 272, 148]]) {
+      plate(ctx, x, y, w, 53, 7, '#283f47', '#46626a');
+      line(ctx, [[x + 12, y + 38], [x + 41, y + 19], [x + 93, y + 19], [x + w - 10, y + 35]], '#698486', 2);
+      for (const [dx, dy] of [[23, 17], [59, 34], [81, 36], [115, 12], [120, 35]]) {
+        plate(ctx, x + dx, y + dy, 10, 10, 5, '#4b7870', '#71958e');
+      }
+    }
+  }
+
   function yards(ctx, samples) {
     for (const [i, now] of samples.entries()) {
-      const x = 32 + i * 301;
+      const { x, y } = sitesOnMap[i];
       const stalled = now.phase === 'paused' || now.phase === 'reduced';
-      plate(ctx, x, 217, 274, 100, 11, stalled ? '#352e25' : i ? '#242e51' : '#213d39',
-        stalled ? '#efb56d' : i ? '#68689d' : '#4b8b79');
+      plate(ctx, x, y, 214, 104, 9, stalled ? '#3c3026' : i ? '#292f53' : '#203e39',
+        stalled ? '#efb56d' : i ? '#8079b3' : '#5b9d8a');
+      plate(ctx, x + 6, y + 6, 202, 92, 6, 'transparent', stalled ? '#785d47' : i ? '#49547b' : '#3b625e');
       if (stalled) {
-        for (let stripe = x + 13; stripe < x + 250; stripe += 15) {
-          line(ctx, [[stripe, 222], [stripe + 8, 232]], '#ac8556', 1);
+        for (let stripe = x + 12; stripe < x + 199; stripe += 14) {
+          line(ctx, [[stripe, y + 10], [stripe + 7, y + 19]], '#a88355', 1.3);
         }
       }
       if (i) {
         for (let col = 0; col < 3; col++) {
           for (let row = 0; row < 2; row++) {
-            plate(ctx, x + 27 + col * 43, 250 + row * 22, 34, 14, 2, '#485478', '#858dc6');
+            plate(ctx, x + 24 + col * 44, y + 41 + row * 20, 35, 14, 2, '#485478', '#858dc6');
           }
         }
-        for (let row = 0; row < 3; row++) {
-          line(ctx, [[x + 173, 250 + row * 16], [x + 240, 250 + row * 16]], '#7f86b4', 2, [5, 5]);
-        }
+        plate(ctx, x + 162, y + 38, 30, 48, 4, '#393f61', '#707db0');
       } else {
         for (let row = 0; row < 3; row++) {
-          line(ctx, [[x + 27, 253 + row * 13], [x + 98, 245 + row * 13], [x + 129, 253 + row * 13]],
-            stalled ? '#a7824d' : '#588f81', 2, [9, 5]);
+          line(ctx, [[x + 21, y + 36 + row * 13], [x + 62, y + 28 + row * 13], [x + 103, y + 35 + row * 13]],
+            stalled ? '#b38a53' : '#69a596', 2, [8, 4]);
         }
-        plate(ctx, x + 169, 261, 79, 32, 5, '#293c41', '#577970');
-        plate(ctx, x + 183, 266, 49, 21, 2, '#49685e', '#86a899');
+        plate(ctx, x + 147, y + 40, 45, 28, 4, '#405d54', '#87ae9e');
       }
-      if (now.servicing) truck(ctx, siteX[i] + 29, 292, i);
+      const staging = i ? y + 80 : y + 81;
+      if (now.servicing) truck(ctx, x + 182, staging, i);
       for (let queue = 0; queue < Math.min(now.gateQueue, 2); queue++) {
-        truck(ctx, siteX[i] - 32 - queue * 30, 291, i, 0, true);
+        truck(ctx, x + 39 + queue * 29, staging, i, 0, true);
       }
     }
   }
 
-  function drawMap(ctx, config, samples, restricted) {
+  function backgroundTraffic(demand, time) {
+    if (!demand) return [];
+    // These are schematic vehicles. The simulator only receives the band demand.
+    const carCount = Math.min(8, Math.ceil(demand / 65));
+    const cars = Array.from({ length: carCount }, (_, i) => {
+      const direction = i % 2 ? -1 : 1;
+      const progress = (time * (i % 2 ? 8.1 : 9.2) + Math.floor(i / 2) * 182 + (i % 2 ? 41 : 0)) % 790;
+      const x = direction === 1 ? progress - 33 : 753 - progress;
+      return { x, y: direction === 1 ? 168 : 244, direction, kind: 'car', variant: i % 3 };
+    });
+    if (demand >= 80) {
+      const cycle = (time + 6) % 79;
+      const stopped = cycle >= 58 && cycle < 61;
+      const x = stopped ? 548 : cycle < 58 ? -32 + cycle * 10 : 548 + (cycle - 61) * 10;
+      const pullOver = Math.max(0, Math.min(1, (cycle - 54) / 4, (65 - cycle) / 4));
+      cars.push({ x, y: 168 - 24 * pullOver, direction: 1, kind: 'bus' });
+    }
+    return cars;
+  }
+
+  function paintTraffic(ctx, traffic) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(23, 132, 674, 146);
+    ctx.clip();
+    for (const { x, y, direction, kind, variant } of traffic) {
+      ctx.save();
+      ctx.translate(x, y);
+      if (direction < 0) ctx.rotate(Math.PI);
+      if (kind === 'bus') {
+        plate(ctx, -21, -8, 42, 16, 3, '#e1c67b', '#fff1c4');
+        plate(ctx, -15, -4, 23, 8, 1, '#655938');
+        plate(ctx, 12, -5, 6, 10, 1, '#473f31');
+      } else {
+        plate(ctx, -9, -5, 18, 10, 3, ['#c5d5e6', '#90abc6', '#dbadb2'][variant]);
+        plate(ctx, -2, -3, 6, 6, 2, '#4d617c');
+      }
+      ctx.restore();
+    }
+    ctx.restore();
+  }
+
+  function cityBackground() {
+    if (cityLayer) return cityLayer;
+    cityLayer = document.createElement('canvas');
+    cityLayer.width = mapWidth * 2;
+    cityLayer.height = mapHeight * 2;
+    const ctx = cityLayer.getContext('2d');
+    ctx.setTransform(2, 0, 0, 2, 0, 0);
+    ctx.fillStyle = '#172538';
+    ctx.fillRect(0, 0, mapWidth, mapHeight);
+    for (let x = 0; x < mapWidth; x += 24) line(ctx, [[x, 0], [x, mapHeight]], '#223349', 1);
+    for (let y = 0; y < mapHeight; y += 24) line(ctx, [[0, y], [mapWidth, y]], '#223349', 1);
+    cityBlocks(ctx);
+    return cityLayer;
+  }
+
+  function drawMap(ctx, config, samples, restricted, traffic) {
     if (!ctx) return;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
-    ctx.fillStyle = '#182639';
-    ctx.fillRect(0, 0, mapWidth, mapHeight);
-    for (let x = 0; x < mapWidth; x += 24) line(ctx, [[x, 0], [x, mapHeight]], '#233349', 1);
-    for (let y = 0; y < mapHeight; y += 24) line(ctx, [[0, y], [mapWidth, y]], '#233349', 1);
+    ctx.drawImage(cityBackground(), 0, 0, mapWidth, mapHeight);
     yards(ctx, samples);
 
     for (const [i, site] of config.sites.entries()) {
-      const x = siteX[i];
-      const bend = i === 0 ? 86 : 570;
-      const route = site.shared ? [[x, 166], [x, 241]] : [[bend, 202], [x, 202], [x, 241]];
-      line(ctx, route, '#52647a', 38);
-      line(ctx, route, '#2d3c50', 34);
-      line(ctx, route, '#7f90a6', 1.2, [5, 5]);
+      const { gate, entry, end, bypass, bend } = sitesOnMap[i];
+      const route = site.shared ? [[gate, entry], [gate, end]] : [[bypass, bend], [gate, bend], [gate, end]];
+      line(ctx, route, '#636c83', 30);
+      line(ctx, route, '#34445a', 26);
+      line(ctx, route, '#9aabbd', 1, [5, 5]);
     }
-    plate(ctx, 18, 76, 604, 102, 11, '#34435a', '#62748a');
-    line(ctx, [[25, 128], [615, 128]], '#a7b4c6', 1.5, [9, 7]);
+    plate(ctx, 18, 151, 684, 111, 10, '#35455c', '#62748a');
+    line(ctx, [[28, 207], [692, 207]], '#aabac9', 1.5, [9, 7]);
+    for (const y of [182, 231]) line(ctx, [[28, y], [692, y]], '#8194ad', 1, [7, 7]);
     for (const [i, site] of config.sites.entries()) {
       if (!site.shared) continue;
-      const x = siteX[i];
-      plate(ctx, x - 9, 160, 18, 18, 2, '#52617a');
-      line(ctx, [[x - 14, 182], [x + 14, 182]], accents[i], 1.5);
+      const { gate, entry } = sitesOnMap[i];
+      line(ctx, [[gate - 12, entry], [gate + 12, entry]], accents[i], 2);
     }
-    plate(ctx, 226, 79, 188, 96, 5, restricted ? '#59363c' : '#364d63', restricted ? '#eb9a9f' : '#6f91ae');
-    line(ctx, [[233, 128], [407, 128]], '#aabac9', 1.1, [8, 6]);
-    for (const [y, direction] of [[105, 1], [151, -1]]) {
-      for (const x of [62, 552]) {
-        line(ctx, [[x - direction * 12, y], [x + direction * 9, y]], '#afbed1', 1.5);
-        line(ctx, [[x + direction * 3, y - 4], [x + direction * 9, y], [x + direction * 3, y + 4]], '#afbed1', 1.5);
-      }
+    plate(ctx, 265, 184, 190, 45, 5, restricted ? '#653c45' : '#456077', restricted ? '#f2a3a6' : '#7e9fba');
+    line(ctx, [[272, 207], [448, 207]], '#b5c7d6', 1, [7, 6]);
+    for (const [y, leg, sign] of [[194, 'in', 1], [220, 'out', -1]]) {
       const next = samples.flatMap((site, i) =>
-        site.waiting.filter(item => item.leg === (direction === 1 ? 'in' : 'out')).map(item => ({ ...item, site: i }))
+        site.waiting.filter(item => item.leg === leg).map(item => ({ ...item, site: i }))
       ).sort((a, b) => a.ready - b.ready);
       next.slice(0, 5).forEach((entry, j) => {
-        truck(ctx, (direction === 1 ? 391 : 249) - direction * j * 35, y, entry.site, direction === 1 ? 0 : Math.PI, true);
+        truck(ctx, (sign === 1 ? 433 : 287) - sign * j * 35, y, entry.site, sign === 1 ? 0 : Math.PI, true);
       });
     }
+    if (traffic.length) {
+      if (traffic.some(vehicle => vehicle.kind === 'bus')) {
+        plate(ctx, 498, 134, 98, 19, 4, '#35465b', '#8d7c56');
+        plate(ctx, 593, 136, 10, 5, 2, '#dfc882');
+      }
+      paintTraffic(ctx, traffic);
+    }
+
     for (const [i, now] of samples.entries()) {
+      const { gate, end, bypass, bend } = sitesOnMap[i];
       const shared = config.sites[i].shared;
       for (const move of now.movements) {
         const towardSite = move.leg === 'in';
         const progress = towardSite ? move.progress : 1 - move.progress;
-        const side = towardSite ? -8 : 8;
-        const x = siteX[i] + side;
-        const bend = i === 0 ? 86 : 570;
-        if (!shared && progress < .52) {
-          truck(ctx, bend + (siteX[i] - bend) * (progress / .52), 202 + side, i,
-            (i === 0) === towardSite ? 0 : Math.PI);
+        const side = towardSite ? -7 : 7;
+        const turnY = shared ? (i ? 220 : 194) : bend;
+        const routeX = shared ? (i ? 458 : 262) : bypass;
+        const horizontal = Math.abs(gate - routeX);
+        const vertical = Math.abs(end - turnY);
+        const distance = progress * (horizontal + vertical);
+        if (distance < horizontal) {
+          const x = routeX + Math.sign(gate - routeX) * distance;
+          truck(ctx, x, turnY + (towardSite ? -5 : 5), i, (routeX < gate) === towardSite ? 0 : Math.PI);
         } else {
-          const y = shared ? 179 + progress * 65 : 202 + (progress - .52) * 41 / .48;
-          truck(ctx, x, y, i, towardSite ? Math.PI / 2 : -Math.PI / 2);
+          const y = turnY + Math.sign(end - turnY) * (distance - horizontal);
+          truck(ctx, gate + side, y, i, (end > turnY) === towardSite ? Math.PI / 2 : -Math.PI / 2);
         }
       }
     }
@@ -219,7 +313,7 @@
     const restricted = config.road.blocks.some(block => block.from <= position && position < block.to);
     const band = config.road.bands.find(row => row.from <= position && position < row.to);
     const capacity = band ? Math.max(0, band.capacity - band.background) : null;
-    return { samples, total, restricted, capacity };
+    return { samples, total, restricted, capacity, background: band?.background ?? 0 };
   }
 
   function siteMarkup(site, actual, now) {
@@ -240,21 +334,23 @@
   function makePanel(container, label, shift) {
     container.innerHTML = '<div class="scene-head"><div class="scene-heading"><h3>' + label + '</h3>' +
       (shift ? '<span>' + shift + '</span>' : '') + '</div><span data-count class="scene-queue"></span></div>' +
-      '<div class="scene-map"><canvas width="1280" height="688" aria-hidden="true"></canvas>' +
+      '<div class="scene-map"><canvas width="1440" height="820" aria-hidden="true"></canvas>' +
       '<span class="map-pill map-road">공유 병목</span><span data-capacity class="map-pill map-capacity"></span>' +
-      '<span class="map-pill map-a">A · 덤프트럭</span><span class="map-pill map-b">B · 레미콘</span></div>' +
+      '<span class="map-pill map-a">A · 덤프트럭</span><span class="map-pill map-b">B · 레미콘</span>' +
+      '<span data-stop class="map-pill map-bus" hidden>버스 정류장</span></div>' +
       '<div data-queue-detail class="queue-detail"></div><div data-sites class="scene-sites"></div>';
     const find = selector => container.querySelector(selector);
     return {
       ctx: find('canvas').getContext('2d'), count: find('[data-count]'), capacity: find('[data-capacity]'),
-      queueDetail: find('[data-queue-detail]'), sites: find('[data-sites]')
+      queueDetail: find('[data-queue-detail]'), sites: find('[data-sites]'), stop: find('[data-stop]')
     };
   }
 
-  function paintPanel(panel, config, results, position, updateLabels) {
-    const { samples, total, restricted, capacity } = sceneData(config, results, position);
-    drawMap(panel.ctx, config, samples, restricted);
+  function paintPanel(panel, config, results, position, updateLabels, showTraffic) {
+    const { samples, total, restricted, capacity, background } = sceneData(config, results, position);
+    drawMap(panel.ctx, config, samples, restricted, showTraffic ? backgroundTraffic(background, position) : []);
     if (!updateLabels) return;
+    panel.stop.hidden = !showTraffic || background < 80;
     panel.count.innerHTML = '병목 대기 <b>' + total + '대</b>';
     panel.count.classList.toggle('busy', total > 0);
     panel.capacity.textContent = restricted ? '통행 제한시간' : capacity === null ? '운영일 종료' : '여유 ' + capacity + '대/시';
@@ -276,6 +372,10 @@
       '<div><span>증분비용 절감</span><strong>' + saving + '</strong></div></div>';
   }
 
+  function advancePlayback(position, elapsedMs, multiplier, end) {
+    return Math.min(end, position + elapsedMs * playbackMinutesPerSecond * multiplier / 1000);
+  }
+
   function mount(target, config, baseline, candidate, dialog) {
     const bounds = simulationBounds(baseline, candidate);
     target.innerHTML = '<div class="replay-heading"><div><h2>운송·공정 시뮬레이션</h2>' +
@@ -291,18 +391,21 @@
       '<button type="button" class="btn subtle" data-reset>처음</button>' +
       '<button type="button" class="btn subtle" data-peak>' + (candidate ? '대기열 차이' : '최대 대기열') + '</button>' +
       '<button type="button" class="btn subtle" data-end>종료 시점</button>' +
-      '<label for="replay-speed">속도</label><select id="replay-speed"><option value="2">느리게</option>' +
-      '<option value="6" selected>기본</option><option value="15">빠르게</option></select>' +
+      '<label for="replay-speed">배속</label><select id="replay-speed">' +
+      '<option value="0.5">0.5배</option><option value="1" selected>1배</option>' +
+      '<option value="1.5">1.5배</option><option value="2">2배</option></select>' +
+      '<label class="traffic-toggle"><input type="checkbox" data-traffic checked><i aria-hidden="true"></i>버스·승용차 표시</label>' +
       '<div class="replay-slider"><span>' + clock(bounds.start) + '</span><input data-time type="range" min="' +
       bounds.start + '" max="' + bounds.end + '" step="1" aria-label="시뮬레이션 시각"><span>' +
       clock(bounds.end) + '</span></div></div>' +
       impactMarkup(baseline, candidate) +
-      '<p class="replay-note">차량은 계산 기록을 따라 움직입니다. 도로와 차량 위치는 시연용 개념도입니다.</p>';
+      '<p class="replay-note">1배는 실제 1초당 모의 6분입니다. 도시 배치는 가상이며 버스·승용차는 시연용입니다.</p>';
     const find = selector => target.querySelector(selector);
     const output = find('[data-clock]');
     const time = find('[data-time]');
     const play = find('[data-play]');
     const speed = find('#replay-speed');
+    const traffic = find('[data-traffic]');
     const present = find('[data-present]');
     const original = makePanel(find('[data-original]'), '기존안');
     const shift = candidate?.offsets.map((offset, i) => {
@@ -317,6 +420,7 @@
     let handle = null;
     let last = null;
     let lastPaint = null;
+    let untouchedPreview = true;
 
     function draw(value, force = false) {
       const nextMinute = Math.floor(value);
@@ -327,8 +431,8 @@
         time.setAttribute('aria-valuetext', clock(minute));
         output.value = clock(minute);
       }
-      paintPanel(original, config, baseline, value, update);
-      if (proposed) paintPanel(proposed, config, candidate, value, update);
+      paintPanel(original, config, baseline, value, update, traffic.checked);
+      if (proposed) paintPanel(proposed, config, candidate, value, update, traffic.checked);
     }
 
     function pause() {
@@ -340,13 +444,14 @@
     }
 
     function seek(value) {
+      untouchedPreview = false;
       pause();
       position = value;
       draw(value, true);
     }
 
     function tick(timestamp) {
-      if (last !== null) position = Math.min(bounds.end, position + Math.min(100, timestamp - last) * Number(speed.value) / 1000);
+      if (last !== null) position = advancePlayback(position, timestamp - last, Number(speed.value), bounds.end);
       last = timestamp;
       if (lastPaint === null || timestamp - lastPaint >= 32 || position >= bounds.end) {
         draw(position);
@@ -383,12 +488,13 @@
     play.addEventListener('click', () => {
       if (handle !== null) pause();
       else {
-        if (minute >= bounds.end) seek(bounds.start);
+        if (untouchedPreview || minute >= bounds.end) seek(bounds.start);
         play.textContent = '일시정지';
         handle = requestAnimationFrame(tick);
       }
     });
     time.addEventListener('input', () => seek(Number(time.value)));
+    traffic.addEventListener('change', () => draw(position, true));
     find('[data-reset]').addEventListener('click', () => seek(bounds.start));
     find('[data-peak]').addEventListener('click', () => seek(bounds.peak));
     find('[data-end]').addEventListener('click', () => seek(bounds.end));
@@ -403,7 +509,7 @@
     };
   }
 
-  const replay = { mount, sampleSite, simulationBounds };
+  const replay = { mount, sampleSite, simulationBounds, advancePlayback, backgroundTraffic };
   if (typeof module !== 'undefined' && module.exports) module.exports = replay;
   else root.SiteFairReplay = replay;
 })(globalThis);

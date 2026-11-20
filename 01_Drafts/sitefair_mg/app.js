@@ -533,7 +533,7 @@ async function importPlan(file) {
     $('case-description').textContent = file.name + '의 입력값으로 분석했습니다.';
     $('case-select').value = '';
     showActivePlan('가져온 계획 · ' + file.name);
-    uploadStatus('파일 분석 완료 · 두 계획을 아래에서 비교할 수 있습니다.');
+    uploadStatus('파일 분석 완료 · 입력란에 파일 값을 채우고 두 계획을 계산했습니다.');
     $('results').scrollIntoView({ block: 'start' });
   } catch (error) {
     if (version === importVersion && started === revision) uploadStatus('가져오기 실패 · ' + error.message, true);
