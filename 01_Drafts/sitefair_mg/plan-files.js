@@ -15,6 +15,8 @@
   const interval = [['from', 'HH:MM'], ['to', 'HH:MM']];
   const band = [...interval, ['capacity', '대/시'], ['background', '대/시']];
   const signal = [['cycle', '초'], ['green', '초']];
+  const road = [['name', '교차로 접근부 이름']];
+  const layout = ['layout', 'generic · gwangmyeong'];
 
   function parseRows(text) {
     text = text.replace(/^\uFEFF/, '');
@@ -83,7 +85,7 @@
           if (!/^(true|false)$/i.test(value)) throw new Error(label + '에 TRUE 또는 FALSE를 입력하세요.');
           return [key, value.toLowerCase() === 'true'];
         }
-        const parsed = ['name', 'source', 'provenance'].includes(key) ? value : numberValue(value, label, unit === 'HH:MM');
+        const parsed = ['name', 'source', 'provenance', 'layout'].includes(key) ? value : numberValue(value, label, unit === 'HH:MM');
         return [key, parsed];
       }));
       if (items.size) throw new Error(group + '에 인식할 수 없는 항목이 있습니다. 템플릿의 항목명을 사용하세요.');
@@ -95,7 +97,7 @@
       .sort((a, b) => Number(a.slice(prefix.length)) - Number(b.slice(prefix.length)));
     const config = {
       ...section('plan', meta),
-      road: { ...section('road', [['name', '교차로 접근부 이름']]),
+      road: { ...section('road', groups.get('road')?.has('layout') ? [...road, layout] : road),
         ...(groups.has('signal') ? { signal: section('signal', signal) } : {}),
         bands: ordered('band').map(group => section(group, band)),
         blocks: ordered('limit').map(group => section(group, interval)) },
@@ -120,7 +122,7 @@
       }
     }
     add('plan', config, meta);
-    add('road', config.road, [['name', '교차로 접근부 이름']]);
+    add('road', config.road, config.road.layout === undefined ? road : [...road, layout]);
     if (config.road.signal) add('signal', config.road.signal, signal);
     config.road.bands.forEach((values, i) => add('band' + (i + 1), values, band));
     config.road.blocks.forEach((values, i) => add('limit' + (i + 1), values, interval));

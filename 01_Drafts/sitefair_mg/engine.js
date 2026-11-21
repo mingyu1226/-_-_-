@@ -35,6 +35,9 @@
     }
     numeric(config.step, [5, 60, true], '탐색 간격');
     const road = config.road;
+    if (road.layout !== undefined && !['generic', 'gwangmyeong'].includes(road.layout)) {
+      throw new Error('배치도는 generic 또는 gwangmyeong을 선택하세요.');
+    }
     if (typeof road.name !== 'string' || !road.name.trim() || road.name.length > 80 ||
         !Array.isArray(road.bands) || road.bands.length < 1 || road.bands.length > 10 ||
         !Array.isArray(road.blocks) || road.blocks.length > 5) {
@@ -42,7 +45,7 @@
     }
     const signal = signalFor(road);
     numeric(signal.cycle, [30, 300, true], '신호 주기(초)');
-    numeric(signal.green, [5, signal.cycle - 5, true], '동향 유효녹색(초)');
+    numeric(signal.green, [5, signal.cycle - 5, true], '접근부 유효녹색(초)');
     let boundary = 0;
     for (const band of road.bands) {
       if (!band || band.from !== boundary) throw new Error('용량 시간대는 00:00부터 빠짐없이 시간순으로 이어져야 합니다.');

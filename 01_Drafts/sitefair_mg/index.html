@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="다중 건설현장의 물류 중첩, 공정 지연 및 상호이익형 조정안을 비교합니다.">
-  <title>SiteFair AI v0.8 | 공정 조율 시뮬레이터</title>
+  <title>SiteFair AI v0.9 | 공정 조율 시뮬레이터</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
   <script defer src="plan-files.js"></script>
@@ -18,7 +18,7 @@
     <div class="frame top-row">
       <a class="brand" href="#top" aria-label="SiteFair AI 처음으로"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> SiteFair <em>AI</em></a>
       <nav aria-label="화면 이동"><a href="#results">시뮬레이션</a><a href="#inputs">계획 편집</a><a href="#ai">AI 조정안</a></nav>
-      <span class="top-tag">개인 초안 v0.8</span>
+      <span class="top-tag">개인 초안 v0.9</span>
     </div>
   </header>
 
@@ -28,14 +28,14 @@
         <p class="eyebrow">건설 물류 · 공정 조율</p>
         <h1>현장 간 공정 시뮬레이터</h1>
       </div>
-      <div class="version-actions"><button class="btn subtle" type="button" id="run-demo">하루 작업 시연</button>
+      <div class="version-actions"><button class="btn subtle" type="button" id="run-demo">광명뉴타운 시연</button>
         <a class="btn subtle" href="#inputs">계획 편집</a></div>
     </section>
 
     <section id="results" aria-label="기존 계획과 조정안">
       <div id="upload-area" class="upload-area">
         <div class="input-source"><span id="evidence" class="pill neutral"></span>
-          <p id="active-plan" title="">예시 · 하루 작업 조율</p></div>
+          <p id="active-plan" title="">예시 · 광명뉴타운 하루 작업</p></div>
         <div class="file-actions">
           <button type="button" class="btn subtle" id="template-csv">예시 CSV 받기</button>
           <label class="btn primary file-label">CSV·JSON 가져오기<input id="import-plan" type="file" accept=".csv,.json,text/csv,application/json"></label>
@@ -96,12 +96,13 @@
     <details class="panel model section-space">
       <summary>계산 원리와 적용 한계</summary>
       <ul>
-        <li>동향 차량의 선입선출 대기열을 계산하고 유효녹색 동안만 통과시킵니다. 시간당 실효용량에서 일반 교통수요를 뺀 값을 녹색시간에 배분합니다.</li>
+        <li>대상 접근부의 차량을 도착 순서로 처리하고 유효녹색 동안 통과시킵니다. 시간당 실효용량에서 일반 교통수요를 뺀 값을 녹색시간에 배분합니다.</li>
         <li>운송횟수는 물량 ÷ 유효 적재량의 올림입니다. 현장 진입차가 교차로를 사용하며, 회차 사이에는 입력한 차량 수와 개별 복귀 시간이 적용됩니다.</li>
         <li>토공은 적치 공간이 모자라면, 타설은 사용 가능한 공급량이 모자라면 생산성이 낮아집니다. 후속공정 지연은 작업 완료시각과 후속공정 계획시각의 차이에서 계산합니다.</li>
         <li>상대 현장 영향은 동시 운영과 내 현장 단독 운영을 같은 조건에서 계산한 차이입니다. 이 비교와 차량 대기를 현장 작업에 연결하는 규칙은 해당 앱의 모형입니다.</li>
         <li>모형상 절감액은 같은 물량의 기존안과 조정안에서 차량·장비·인력 대기비와 일정 변경비를 비교한 값입니다. 예시 단가는 가정입니다. 실제 현금 지출 감소는 계약상 대기료나 초과근무 등이 줄어드는지에 따라 달라집니다.</li>
-        <li>두 현장으로 향하는 공사차량은 동향 신호교차로를 공유합니다. 반대편 차량과 각 현장 출입구는 분리되어 있습니다. 콘크리트의 배합, 온도, 배치 후 경과시간과 품질 기준은 현장에서 따로 확인해야 합니다. 전체 준공일 영향과 법적 귀책 판정은 계산 범위 밖입니다.</li>
+        <li>광명뉴타운 배치도는 4R과 5R의 위치 관계를 참고합니다. 회의록에서 확인되는 당시 관리는 구역별 차량 색상표와 지정 동선 관리입니다. 앱이 쓰는 경로·교통수요·배차표는 시연 가정입니다.</li>
+        <li>두 현장이 같은 신호 접근부를 이용할 때의 대기를 계산합니다. 콘크리트 배합·온도·배치 후 경과시간은 현장에서 확인해야 합니다. 전체 준공일 영향과 법적 귀책 판정은 계산 범위 밖입니다.</li>
       </ul>
     </details>
   </main>

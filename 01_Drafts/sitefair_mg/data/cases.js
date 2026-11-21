@@ -50,14 +50,16 @@
       config: { ...base, sites: [{ ...earth }, { ...pour, maxGap: 1 }] }
     },
     {
-      id: 'day', title: '05 · 하루 작업 조율',
-      description: '토사 288m³와 레미콘 192m³, 차량 진입 64회. 오전과 오후의 도로 여유가 다른 하루 작업을 비교합니다.',
+      id: 'day', title: '05 · 광명뉴타운 하루 작업',
+      description: '광명뉴타운 4R·5R의 동시 공사 시기를 참고한 시연입니다. A 토공 288m³, B 타설 192m³, 차량 진입 64회는 가정입니다.',
       config: {
         ...base,
-        source: '국내 택지 가상 사례. 토공 288m³·타설 192m³를 하루에 처리합니다. 08:30–10:30 동향 잔여 8대/시, 13:30–15:30 잔여 12대/시는 혼잡을 비교하기 위한 가정입니다. 물량·차량 순환·단가·신호·교통수요는 실측값이 아니며, 단가는 사례 03과 같습니다.',
+        source: '광명시 재정비촉진지구 현황도와 광명시의회 광이로·공사차량 관리 기록을 참고했습니다. 구역 배치와 지명은 실제이며, 공통 북행 접근부·각 현장의 진출입 경로·신호·교통수요·물량·공종 배정·배차·단가는 시연 가정입니다. 08:30–10:30 잔여 8대/시, 13:30–15:30 잔여 12대/시입니다.',
         step: 15,
         road: {
           ...base.road,
+          name: '광명사거리 북행 접근부 (가정)',
+          layout: 'gwangmyeong',
           bands: [
             { from: 0, to: 510, capacity: 460, background: 400 },
             { from: 510, to: 630, capacity: 460, background: 452 },
@@ -67,9 +69,9 @@
           ]
         },
         sites: [
-          { ...earth, volume: 288, storage: 18, fleet: 6, interval: 10, turnaround: 36,
+          { ...earth, name: 'A · 광명 4R', volume: 288, storage: 18, fleet: 6, interval: 10, turnaround: 36,
             start: 510, earliest: 480, predecessor: 480, latest: 1050, successor: 920, flex: 60 },
-          { ...pour, volume: 192, fleet: 6, interval: 10, turnaround: 40,
+          { ...pour, name: 'B · 광명 5R', volume: 192, fleet: 6, interval: 10, turnaround: 40,
             start: 510, earliest: 480, predecessor: 480, latest: 1050, successor: 910, flex: 90 }
         ]
       }

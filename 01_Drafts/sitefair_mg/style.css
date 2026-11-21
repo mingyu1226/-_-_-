@@ -255,6 +255,13 @@ tbody tr:last-child > * { border-bottom: 0; }
 .map-a { top: 8%; left: 6%; color: var(--mint); border-color: #5d9785; }
 .map-b { top: 70%; left: 78%; color: var(--lilac); border-color: #807ab8; }
 .map-bus { top: 32%; left: 76%; font-size: .69rem; color: #f6db9b; border-color: #837454; }
+.map-gwangmyeong .map-a { top: 24%; left: 37%; }
+.map-gwangmyeong .map-b { top: 29%; left: 71%; }
+.map-gwangmyeong .map-road { top: 64%; left: 25%; }
+.gm-school { top: 4%; left: 66%; color: #bcdfcd; }
+.gm-gwangi { top: 41%; left: 59%; color: #f0ca84; }
+.gm-main { top: 7%; left: 17%; }
+.gm-oriro { top: 64%; left: 74%; }
 .gate-status {
   display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 3px 8px;
   padding: 5px 7px; border-radius: 6px; margin-top: 6px; color: var(--board-muted);

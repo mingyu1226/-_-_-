@@ -91,8 +91,23 @@
     }
   ];
 
-  function vehicleRoute(index, leg, shared) {
-    const route = routes[index];
+  const gwangmyeongSites = [{ x: 255, y: 86 }, { x: 502, y: 104 }];
+  const northboundStop = [186, 321];
+  const gwangmyeongRoutes = [
+    {
+      approach: [northboundStop, [186, 239], [200, 225], [296, 225], [310, 211], [310, 166], [379, 166]],
+      bypass: [[-16, 67], [241, 67], [255, 81], [255, 150], [271, 166], [379, 166]],
+      exit: [[379, 166], [405, 166], [415, 156], [415, 78], [427, 66], [737, 66]]
+    },
+    {
+      approach: [northboundStop, [186, 239], [200, 225], [608, 225], [620, 213], [620, 184], [626, 184]],
+      bypass: [[737, 66], [680, 66], [666, 80], [666, 170], [652, 184], [626, 184]],
+      exit: [[626, 184], [679, 184], [694, 199], [694, 278], [708, 292], [737, 292]]
+    }
+  ];
+
+  function vehicleRoute(index, leg, shared, layout) {
+    const route = (layout === 'gwangmyeong' ? gwangmyeongRoutes : routes)[index];
     return leg === 'out' ? route.exit : shared ? route.approach : route.bypass;
   }
 
@@ -171,9 +186,9 @@
     }
   }
 
-  function yards(ctx, samples) {
+  function yards(ctx, samples, positions = sitesOnMap) {
     for (const [i, now] of samples.entries()) {
-      const { x, y } = sitesOnMap[i];
+      const { x, y } = positions[i];
       ctx.save();
       ctx.translate(x, y);
       ctx.scale(.68, 1);
@@ -279,6 +294,10 @@
   function drawMap(ctx, config, samples, state, traffic) {
     if (!ctx) return;
     ctx.setTransform(2, 0, 0, 2, 0, 0);
+    if (config.road.layout === 'gwangmyeong') {
+      drawGwangmyeong(ctx, config, samples, state, traffic);
+      return;
+    }
     ctx.drawImage(cityBackground(), 0, 0, mapWidth, mapHeight);
     plate(ctx, 288, 28, 76, 354, 8, '#314157', '#526680');
     line(ctx, [[326, 34], [326, 380]], '#8596af', 1.3, [7, 6]);
@@ -308,9 +327,7 @@
     plate(ctx, 376, 246, 25, 10, 3, '#151e2c', '#677584');
     plate(ctx, state.green ? 389 : 380, 248, 7, 6, 3, state.green ? '#68efb5' : '#ff8e88');
 
-    const queue = samples.flatMap((sample, site) => sample.waiting.map(event => ({ ...event, site })));
-    queue.sort((a, b) => a.ready - b.ready || (a.ready % 2 ? b.site - a.site : a.site - b.site) || a.trip - b.trip);
-    queue.slice(0, 6).forEach((entry, i) => truck(ctx, stopX - i * 34, eastboundY, entry.site, 0, true));
+    visibleQueue(samples).forEach((entry, i) => truck(ctx, stopX - i * 34, eastboundY, entry.site, 0, true));
 
     if (traffic.length) {
       if (traffic.some(vehicle => vehicle.kind === 'bus')) {
@@ -319,15 +336,84 @@
       paintTraffic(ctx, traffic);
     }
 
+    drawSiteTraffic(ctx, config, samples);
+  }
+
+  function visibleQueue(samples) {
+    const queue = samples.flatMap((sample, site) => sample.waiting.map(event => ({ ...event, site })));
+    queue.sort((a, b) => a.ready - b.ready || (a.ready % 2 ? b.site - a.site : a.site - b.site) || a.trip - b.trip);
+    return queue.slice(0, 6);
+  }
+
+  function drawGwangmyeong(ctx, config, samples, state, traffic) {
+    ctx.fillStyle = '#172538';
+    ctx.fillRect(0, 0, mapWidth, mapHeight);
+    for (const [x, y, columns, rows] of [[28, 92, 3, 4], [236, 310, 9, 2]]) {
+      for (let col = 0; col < columns; col++) {
+        for (let row = 0; row < rows; row++) {
+          plate(ctx, x + col * 27, y + row * 36, 20, 26, 2, '#2d415a', '#425874');
+        }
+      }
+    }
+    for (const road of [
+      [[-10, 66], [730, 66]], [[186, 225], [651, 225]], [[694, 170], [694, 292], [737, 292]]
+    ]) {
+      line(ctx, road, '#566781', 25);
+      line(ctx, road, '#36475b', 22);
+      line(ctx, road, '#7788a0', 1, [6, 7]);
+    }
+    plate(ctx, 425, 112, 49, 81, 5, '#303b49');
+    line(ctx, [[449, 112], [449, 193]], '#f0ca84', 1.5, [4, 5]);
+    plate(ctx, 465, 14, 172, 33, 5, '#31493f', '#567864');
+    line(ctx, [[310, 225], [310, 176]], '#36475b', 20);
+    line(ctx, [[620, 225], [620, 198]], '#36475b', 20);
+    yards(ctx, samples, gwangmyeongSites);
+    plate(ctx, 117, 0, 93, mapHeight, 5, '#35455c', '#62748a');
+    plate(ctx, 0, 255, mapWidth, 54, 5, '#35455c', '#62748a');
+    line(ctx, [[163, 2], [163, 253]], '#dbc278', 1.6);
+    line(ctx, [[163, 311], [163, 409]], '#dbc278', 1.6);
+    for (const [left, right] of [[3, 114], [212, 717]]) line(ctx, [[left, 282], [right, 282]], '#dbc278', 1.6);
+    for (const x of [141, 185]) {
+      line(ctx, [[x, 4], [x, 245]], '#879cb3', 1, [7, 7]);
+    }
+    line(ctx, [[171, 314], [201, 314]], '#f3f1e9', 2);
+    for (let stripe = 0; stripe < 7; stripe++) plate(ctx, 122 + stripe * 12, 305, 6, 5, 0, '#aeb9ca');
+    plate(ctx, 210, 314, 12, 22, 3, '#151e2c', '#677584');
+    plate(ctx, 213, state.green ? 325 : 317, 6, 7, 3, state.green ? '#68efb5' : '#ff8e88');
+
+    for (const vehicle of traffic) {
+      const y = 4 + vehicle.x * .61;
+      if (y < 12 || y > 400) continue;
+      const bus = vehicle.kind === 'bus';
+      plate(ctx, vehicle.y === 189 ? 129 : 146, y, bus ? 10 : 8, bus ? 23 : 13, 3,
+        bus ? '#e1c67b' : '#b3c5d8');
+    }
+    visibleQueue(samples).forEach((entry, index) => {
+      ctx.save();
+      ctx.translate(northboundStop[0], northboundStop[1] + index * 15);
+      ctx.scale(.55, .55);
+      truck(ctx, 0, 0, entry.site, -Math.PI / 2, true);
+      ctx.restore();
+    });
+    drawSiteTraffic(ctx, config, samples);
+  }
+
+  function drawSiteTraffic(ctx, config, samples) {
+    const layout = config.road.layout;
     for (const [i, now] of samples.entries()) {
       const shared = config.sites[i].shared;
-      const inboundRoute = vehicleRoute(i, 'in', shared);
-      // Upstream movements share the stop line, while the site branches have distinct labels and colors.
+      const inboundRoute = vehicleRoute(i, 'in', shared, layout);
       line(ctx, shared ? inboundRoute.slice(1) : inboundRoute, i ? '#aaa1d5' : '#82bcad', 1.1, [4, 6]);
       for (const move of now.movements) {
-        const points = move.leg === 'in' ? inboundRoute : vehicleRoute(i, move.leg, shared);
+        const points = move.leg === 'in' ? inboundRoute : vehicleRoute(i, move.leg, shared, layout);
         const { x, y, angle } = vehiclePose(points, move.progress);
-        truck(ctx, x, y, i, angle);
+        if (layout === 'gwangmyeong') {
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.scale(.68, .68);
+          truck(ctx, 0, 0, i, angle);
+          ctx.restore();
+        } else truck(ctx, x, y, i, angle);
       }
     }
   }
@@ -358,13 +444,19 @@
       '</span></div></div>';
   }
 
-  function makePanel(container, label, shift) {
+  function makePanel(container, label, shift, gwangmyeong) {
+    const mapLabels = gwangmyeong
+      ? '<span class="map-pill map-road">광명사거리 · 북행 모형</span>' +
+        '<span class="map-pill map-a">A · 광명 4R</span><span class="map-pill map-b">B · 광명 5R</span>' +
+        '<span class="map-pill gm-school">광명초</span><span class="map-pill gm-gwangi">광이로</span>' +
+        '<span class="map-pill gm-main">광명로</span><span class="map-pill gm-oriro">오리로</span>'
+      : '<span class="map-pill map-road">동향 신호교차로</span>' +
+        '<span class="map-pill map-a">A · 토공 현장</span><span class="map-pill map-b">B · 타설 현장</span>' +
+        '<span class="map-pill map-west">서향 통행</span><span data-stop class="map-pill map-bus" hidden>버스 정류장</span>';
     container.innerHTML = '<div class="scene-head"><div class="scene-heading"><h3>' + label + '</h3>' +
       (shift ? '<span>' + shift + '</span>' : '') + '</div><span data-count class="scene-queue"></span></div>' +
-      '<div class="scene-map"><canvas width="1440" height="820" aria-hidden="true"></canvas>' +
-      '<span class="map-pill map-road">동향 신호교차로</span><span data-capacity class="map-pill map-capacity"></span>' +
-      '<span class="map-pill map-a">A · 토공 현장</span><span class="map-pill map-b">B · 타설 현장</span><span class="map-pill map-west">서향 통행</span>' +
-      '<span data-stop class="map-pill map-bus" hidden>버스 정류장</span></div>' +
+      '<div class="scene-map' + (gwangmyeong ? ' map-gwangmyeong' : '') + '"><canvas width="1440" height="820" aria-hidden="true"></canvas>' +
+      mapLabels + '<span data-capacity class="map-pill map-capacity"></span></div>' +
       '<div data-gate class="gate-status"></div><div data-queue-detail class="queue-detail"></div>' +
       '<div data-sites class="scene-sites"></div>';
     const find = selector => container.querySelector(selector);
@@ -378,12 +470,13 @@
     const state = sceneData(config, results, position);
     const { samples, total, restricted, capacity, green, background } = state;
     drawMap(panel.ctx, config, samples, state, showTraffic ? backgroundTraffic(background, position) : []);
-    panel.stop.hidden = !showTraffic || background < 80;
+    if (panel.stop) panel.stop.hidden = !showTraffic || background < 80;
+    const direction = config.road.layout === 'gwangmyeong' ? '북행' : '동향';
     const passed = samples.flatMap(site => site.passages).filter(event => event.passedAt <= position * 60).length;
-    panel.count.innerHTML = '동향 진입 대기 <b>' + total + '대</b>';
+    panel.count.innerHTML = direction + ' 진입 대기 <b>' + total + '대</b>';
     panel.count.classList.toggle('busy', total > 0);
-    panel.capacity.textContent = restricted ? '공사차량 제한시간' : capacity === null ? '운영일 종료' : '동향 잔여 ' + capacity + '대/시';
-    const phase = capacity === null ? '운영 종료' : green ? '동향 녹색' : '동향 적색';
+    panel.capacity.textContent = restricted ? '공사차량 제한시간' : capacity === null ? '운영일 종료' : direction + ' 잔여 ' + capacity + '대/시';
+    const phase = capacity === null ? '운영 종료' : direction + (green ? ' 녹색' : ' 적색');
     panel.gate.innerHTML = '<strong class="' + (green ? 'signal-green' : 'signal-red') + '">● ' + phase + '</strong>' +
       '<span>현재 분 누적 통과 ' + passed + '대 · 반대편 별도 통행</span>';
     if (!updateLabels) return;
@@ -411,8 +504,14 @@
 
   function mount(target, config, baseline, candidate, dialog) {
     const bounds = simulationBounds(baseline, candidate);
-    target.innerHTML = '<div class="replay-heading"><div><h2>운송·공정 시뮬레이션</h2>' +
-      '<p>기존안과 조정안을 같은 시각에 비교합니다.</p></div>' +
+    const gwangmyeong = config.road.layout === 'gwangmyeong';
+    const title = gwangmyeong ? '광명뉴타운 4R·5R 시뮬레이션' : '운송·공정 시뮬레이션';
+    const context = gwangmyeong ? '2023년 동시 공사 시기 참고 · 공개 구역도 기반' : '기존안과 조정안을 같은 시각에 비교합니다.';
+    const note = gwangmyeong
+      ? '광이로는 두 구역 사이에 표시했습니다. 차량 경로·교통량·작업계획·비용은 시연 가정입니다. 배치도에 실측 축척은 없습니다.'
+      : '가상 배치도 · 실측 축척 없음. 교차로를 지나는 현장은 같은 동향 통과 용량을 사용합니다.';
+    target.innerHTML = '<div class="replay-heading"><div><h2>' + title + '</h2>' +
+      '<p>' + context + '</p></div>' +
       '<div class="replay-heading-actions"><span class="replay-clock"><span>모의 시각</span><output data-clock aria-live="off"></output></span>' +
       '<button type="button" class="btn presentation-toggle" data-present>발표 모드</button></div></div>' +
       '<div class="replay-panels"><article class="simulation-pane" data-original aria-label="기존안"></article>' +
@@ -432,7 +531,7 @@
       bounds.start + '" max="' + bounds.end + '" step="1" aria-label="시뮬레이션 시각"><span>' +
       clock(bounds.end) + '</span></div></div>' +
       impactMarkup(baseline, candidate) +
-      '<p class="replay-note">가상 배치도 · 실측 축척 없음. 교차로를 지나는 현장은 같은 동향 통과 용량을 사용합니다. 출입구까지 이동시간은 입력값을 적용합니다.</p>';
+      '<p class="replay-note">' + note + '</p>';
     const find = selector => target.querySelector(selector);
     const output = find('[data-clock]');
     const time = find('[data-time]');
@@ -440,12 +539,12 @@
     const speed = find('#replay-speed');
     const traffic = find('[data-traffic]');
     const present = find('[data-present]');
-    const original = makePanel(find('[data-original]'), '기존안');
+    const original = makePanel(find('[data-original]'), '기존안', null, gwangmyeong);
     const shift = candidate?.offsets.map((offset, i) => {
       const id = config.sites[i].id;
       return id + (offset === 0 ? ' 유지' : ' ' + Math.abs(offset) + '분 ' + (offset < 0 ? '앞당김' : '늦춤'));
     }).join(' · ');
-    const proposed = candidate ? makePanel(find('[data-proposed]'), candidate.valid ? '조정안' : '조정안 · 제약 위반', shift) : null;
+    const proposed = candidate ? makePanel(find('[data-proposed]'), candidate.valid ? '조정안' : '조정안 · 제약 위반', shift, gwangmyeong) : null;
     const holder = target.parentNode;
     const sibling = target.nextSibling;
     let minute = -1;

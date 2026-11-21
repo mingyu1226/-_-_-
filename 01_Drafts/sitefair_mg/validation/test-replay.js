@@ -26,6 +26,23 @@ test('CSV cell changes actually alter the analysis', () => {
   assert.deepEqual(engine.evaluate(config).best.gains, [4400, 715]);
 });
 
+test('The Gwangmyeong map survives plan import without affecting the calculation', () => {
+  const payload = scenario('day');
+  const restored = files.parse(files.template(payload));
+  assert.deepEqual(restored, payload);
+  const a = replay.vehicleRoute(0, 'in', true, restored.road.layout);
+  const b = replay.vehicleRoute(1, 'in', true, restored.road.layout);
+  assert.deepEqual(a[0], b[0]);
+  assert.ok(a.at(-1)[0] < b.at(-1)[0]);
+  assert.notDeepEqual(a[0], replay.vehicleRoute(0, 'in', true)[0]);
+  assert.notDeepEqual(a[0], replay.vehicleRoute(0, 'in', false, restored.road.layout)[0]);
+  const generic = structuredClone(restored);
+  delete generic.road.layout;
+  assert.deepEqual(engine.evaluate(restored), engine.evaluate(generic));
+  restored.road.layout = 'unknown';
+  assert.throws(() => engine.evaluate(restored), /배치도/);
+});
+
 test('CSV refuses missing, malformed, and duplicate inputs', () => {
   const csv = files.template(scenario('win'));
   assert.throws(() => files.parse(csv.replace('B,start,09:00,HH:MM', 'B,start,,HH:MM')), /start 값이 비어/);
