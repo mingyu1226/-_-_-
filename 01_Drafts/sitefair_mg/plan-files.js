@@ -1,4 +1,4 @@
-// Browser/Node CSV support for the same configuration shape as a saved JSON plan.
+// Browser/Node import and export for plans and AI responses.
 (function (root) {
   'use strict';
 
@@ -134,7 +134,57 @@
     return '\uFEFF' + rows.map(row => row.map(csv).join(',')).join('\r\n') + '\r\n';
   }
 
-  const planFiles = { parse, template };
+  function pastedResponseObject(text) {
+    try {
+      return JSON.parse(text);
+    } catch (error) {
+      if (!(error instanceof SyntaxError)) throw error;
+    }
+
+    // Match complete strings first so braces and escaped quotes inside them stay literal.
+    const tokens = /"(?:[^"\\]|\\[\s\S])*"|[{}]/g;
+    let start = 0;
+    let depth = 0;
+    let response;
+    for (const token of text.matchAll(tokens)) {
+      if (token[0] === '{') {
+        if (depth === 0) start = token.index;
+        depth++;
+      } else if (token[0] === '}' && depth > 0 && --depth === 0) {
+        let object;
+        try {
+          object = JSON.parse(text.slice(start, token.index + 1));
+        } catch (error) {
+          if (!(error instanceof SyntaxError)) throw error;
+          continue;
+        }
+        if (!Object.hasOwn(object, 'proposals')) continue;
+        if (response) throw new Error('조정안 JSON이 여러 개 있습니다. 검증할 답변의 코드 블록 하나를 붙여넣으세요.');
+        response = object;
+      }
+    }
+    if (!response) throw new Error('조정안 JSON을 찾을 수 없습니다. ChatGPT 답변의 코드 블록에서 ‘코드 복사’를 눌러 다시 붙여넣으세요.');
+    return response;
+  }
+
+  function parseAIResponse(input) {
+    const text = input.trim();
+    if (!text) throw new Error('ChatGPT 답변을 붙여넣거나 ‘예시 응답 넣기’를 눌러 확인하세요.');
+    const data = pastedResponseObject(text);
+    const validText = value => typeof value === 'string' && value.trim() && value.length <= 600;
+    const { proposals, missing = [], memo = '' } = data ?? {};
+    if (!Array.isArray(proposals) || proposals.length > 3 ||
+        proposals.some(p => !p || !Number.isInteger(p.a) || !Number.isInteger(p.b) || !validText(p.reason))) {
+      throw new Error('조정안 형식을 확인하세요. proposals는 최대 3개이며, 각 조정안에는 정수 분 a·b와 이유 reason이 필요합니다.');
+    }
+    if (!Array.isArray(missing) || missing.length > 12 || !missing.every(validText) ||
+        typeof memo !== 'string' || memo.length > 600) {
+      throw new Error('추가 확인 항목 missing과 협의 메모 memo의 형식을 확인하세요.');
+    }
+    return { proposals, missing, memo: memo.trim() };
+  }
+
+  const planFiles = { parse, template, parseAIResponse };
   if (typeof module !== 'undefined' && module.exports) module.exports = planFiles;
   else root.SiteFairPlanFiles = planFiles;
 })(globalThis);

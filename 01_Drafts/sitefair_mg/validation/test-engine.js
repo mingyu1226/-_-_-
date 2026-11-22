@@ -4,6 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const engine = require('../engine.js');
 const cases = require('../data/cases.js');
+const { parseAIResponse } = require('../plan-files.js');
 const sampleAI = require('./ai-sample.json');
 const plan = id => structuredClone(cases.find(item => item.id === id).config);
 
@@ -142,6 +143,26 @@ test('ChatGPT output is re-evaluated under each case, not trusted as a calculati
   const rejected = sampleAI.proposals.map(p => engine.inspect(plan('limit'), [p.a, p.b]));
   assert.ok(accepted.every(p => p.win));
   assert.ok(rejected.every(p => !p.valid && !p.win));
+});
+
+test('AI paste accepts plain JSON, fenced answers and surrounding explanations', () => {
+  const response = structuredClone(sampleAI);
+  response.proposals[0].reason = '시간 {기준}과 "현장별 조건"을 사용합니다.';
+  const json = JSON.stringify(response, null, 2);
+  for (const text of [json, '\uFEFF```json\n' + json + '\n```', '답변입니다.\n\n```json\n' + json + '\n```\n\n협의 후 확정하세요.', '조정안\n' + json + '\n검토 바랍니다.']) {
+    assert.deepEqual(parseAIResponse(text), response);
+  }
+  const minimal = { proposals: [{ a: 0, b: -15, reason: '교차로 혼잡을 피합니다.' }] };
+  assert.deepEqual(parseAIResponse(JSON.stringify(minimal)), { ...minimal, missing: [], memo: '' });
+  assert.equal(parseAIResponse(JSON.stringify({ ...response, memo: '' })).memo, '');
+});
+
+test('AI paste rejects truncated, ambiguous and invalid proposals instead of applying them', () => {
+  const raw = JSON.stringify(sampleAI);
+  assert.throws(() => parseAIResponse('설명\n' + raw.slice(0, -1)), /JSON을 찾을 수 없습니다/);
+  assert.throws(() => parseAIResponse(raw + '\n' + raw), /여러 개/);
+  assert.throws(() => parseAIResponse('{"proposals":[{"a":"-10","b":0,"reason":"배차 조율"}]}'), /정수 분/);
+  assert.throws(() => parseAIResponse(''), /답변을 붙여넣거나/);
 });
 
 test('Lower general traffic demand reduces queueing with the same work plan', () => {

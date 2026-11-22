@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="다중 건설현장의 물류 중첩, 공정 지연 및 상호이익형 조정안을 비교합니다.">
-  <title>SiteFair AI v1.1 | 공정 조율 시뮬레이터</title>
+  <title>SiteFair AI v1.1.1 | 공정 조율 시뮬레이터</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
   <script defer src="plan-files.js"></script>
@@ -18,7 +18,7 @@
     <div class="frame top-row">
       <a class="brand" href="#top" aria-label="SiteFair AI 처음으로"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> SiteFair <em>AI</em></a>
       <nav aria-label="화면 이동"><a href="#examples">예시</a><a href="#results">시뮬레이션</a><a href="#inputs">계획 편집</a><a href="#ai">AI 조정안</a></nav>
-      <span class="top-tag">개인 초안 v1.1</span>
+      <span class="top-tag">개인 초안 v1.1.1</span>
     </div>
   </header>
 
@@ -85,7 +85,7 @@
         <span class="pill neutral">수동 연결 · JSON 검증</span>
       </div>
       <div class="ai-body">
-        <p>현재 분석과 현장 메모로 프롬프트를 만든 뒤 ChatGPT에 붙여넣으세요. 응답 JSON을 가져오면 계산 엔진이 조정안의 제약과 현장별 손익을 다시 계산합니다.</p>
+        <p>프롬프트를 ChatGPT에 보내고, 받은 답변을 아래 칸에 붙여넣어 조정안의 제약과 현장별 손익을 확인하세요.</p>
         <label for="ai-notes">현장 메모 (선택)</label>
         <textarea id="ai-notes" maxlength="1800" rows="2" placeholder="예: B현장 레미콘 공급사와 오전 배차 협의 가능. A현장 작업반은 시작시각 유지를 선호."></textarea>
         <div class="button-row">
@@ -96,9 +96,9 @@
         <p id="ai-api-status" class="small" hidden>API 전송에는 사용료가 발생할 수 있습니다. 현장명과 출처 메모는 제외되지만 입력 설정과 아래 현장 메모는 OpenAI로 전송됩니다.</p>
         <label for="ai-prompt" id="prompt-label" hidden>생성된 프롬프트</label>
         <textarea id="ai-prompt" rows="5" readonly hidden></textarea>
-        <label for="ai-json">ChatGPT 응답 JSON</label>
-        <textarea id="ai-json" rows="4" maxlength="18000" placeholder='{"proposals":[{"a":0,"b":0,"reason":"…"}],"missing":[],"memo":"…"}'></textarea>
-        <div class="button-row"><button id="check-ai" type="button" class="btn primary">AI 조정안 재검증</button><p id="ai-status" class="small" role="status"></p></div>
+        <label for="ai-json">ChatGPT 답변 붙여넣기</label>
+        <textarea id="ai-json" rows="4" maxlength="18000" placeholder="ChatGPT 답변을 그대로 붙여넣으세요. 코드 블록과 앞뒤 설명이 함께 있어도 됩니다."></textarea>
+        <div class="button-row"><button id="check-ai" type="button" class="btn primary">AI 조정안 재검증</button><button id="sample-ai" type="button" class="btn subtle">예시 응답 넣기</button><p id="ai-status" class="small" role="status"></p></div>
         <div id="ai-output"></div>
       </div>
     </section>
