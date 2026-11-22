@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="description" content="다중 건설현장의 물류 중첩, 공정 지연 및 상호이익형 조정안을 비교합니다.">
-  <title>SiteFair AI v0.9 | 공정 조율 시뮬레이터</title>
+  <title>SiteFair AI v1.0 | 공정 조율 시뮬레이터</title>
   <link rel="stylesheet" href="style.css">
   <script defer src="engine.js"></script>
   <script defer src="plan-files.js"></script>
@@ -17,8 +17,8 @@
   <header class="top">
     <div class="frame top-row">
       <a class="brand" href="#top" aria-label="SiteFair AI 처음으로"><span class="mark" aria-hidden="true"><i></i><i></i><i></i></span> SiteFair <em>AI</em></a>
-      <nav aria-label="화면 이동"><a href="#results">시뮬레이션</a><a href="#inputs">계획 편집</a><a href="#ai">AI 조정안</a></nav>
-      <span class="top-tag">개인 초안 v0.9</span>
+      <nav aria-label="화면 이동"><a href="#examples">예시</a><a href="#results">시뮬레이션</a><a href="#inputs">계획 편집</a><a href="#ai">AI 조정안</a></nav>
+      <span class="top-tag">개인 초안 v1.0</span>
     </div>
   </header>
 
@@ -28,20 +28,30 @@
         <p class="eyebrow">건설 물류 · 공정 조율</p>
         <h1>현장 간 공정 시뮬레이터</h1>
       </div>
-      <div class="version-actions"><button class="btn subtle" type="button" id="run-demo">광명뉴타운 시연</button>
-        <a class="btn subtle" href="#inputs">계획 편집</a></div>
     </section>
 
-    <section id="results" aria-label="기존 계획과 조정안">
-      <div id="upload-area" class="upload-area">
-        <div class="input-source"><span id="evidence" class="pill neutral"></span>
-          <p id="active-plan" title="">예시 · 광명뉴타운 하루 작업</p></div>
-        <div class="file-actions">
-          <button type="button" class="btn subtle" id="template-csv">예시 CSV 받기</button>
-          <label class="btn primary file-label">CSV·JSON 가져오기<input id="import-plan" type="file" accept=".csv,.json,text/csv,application/json"></label>
+    <section id="examples" aria-labelledby="examples-title">
+      <div class="section-head no-pad">
+        <div>
+          <h2 id="examples-title">예시로 시작하기</h2>
+          <p>사례를 고르면 바로 분석됩니다. 파일 올리기는 아래에서 연습할 수 있습니다.</p>
         </div>
-        <p id="upload-status" class="small" role="status" hidden></p>
       </div>
+      <div id="example-cards" class="example-grid"></div>
+    </section>
+
+    <div id="upload-area" class="upload-area">
+      <div>
+        <h3>내 파일로 분석하기</h3>
+        <p class="small">예시 카드에서 받은 CSV도 열 수 있습니다. 파일을 선택하거나 여기에 끌어 놓으세요.</p>
+      </div>
+      <label class="btn subtle file-label">CSV·JSON 파일 선택<input id="import-plan" type="file" accept=".csv,.json,text/csv,application/json"></label>
+      <p id="upload-status" class="small" role="status" hidden></p>
+    </div>
+
+    <section id="results" tabindex="-1" aria-label="기존 계획과 조정안">
+      <div class="input-source"><span id="evidence" class="pill neutral"></span>
+        <p id="active-plan" title=""></p></div>
       <div id="output"></div>
     </section>
     <dialog id="presentation" aria-label="시뮬레이션 발표 모드"></dialog>

@@ -486,14 +486,17 @@
     panel.sites.innerHTML = config.sites.map((site, i) => siteMarkup(site, results.sites[i], samples[i])).join('');
   }
 
-  function impactMarkup(baseline, candidate) {
+  function impactMarkup(baseline, candidate, demo) {
     if (!candidate) return '';
     const count = (value, suffix) => Number.isFinite(value) ? money.format(value) + suffix : '—';
     const delay = simulation => simulation.sites.map(site => count(site.successorDelay, '분')).join(' / ');
     if (!candidate.valid) return '<p class="replay-warning">이 조정안은 제약을 위반했습니다. 계산 내역에서 위반 사항을 확인할 수 있습니다.</p>';
     const saving = candidate.gains.map((gain, i) => '<span>' + (i ? 'B ' : 'A ') + count(gain, '원') + '</span>').join('');
-    return '<div class="replay-impact">' +
-      '<div><span>최대 병목 대기</span><strong>' + baseline.peakQueue + '대 → ' + candidate.peakQueue + '대</strong></div>' +
+    const primary = demo
+      ? '<div><span>' + demo.focus + '</span><strong>' + count(demo.value(baseline), demo.unit) +
+        ' → ' + count(demo.value(candidate), demo.unit) + '</strong></div>'
+      : '<div><span>최대 병목 대기</span><strong>' + baseline.peakQueue + '대 → ' + candidate.peakQueue + '대</strong></div>';
+    return '<div class="replay-impact">' + primary +
       '<div><span>후속작업 지연 · A / B</span><strong>' + delay(baseline) + ' → ' + delay(candidate) + '</strong></div>' +
       '<div><span>모형상 비용 차이 · 기존 − 조정</span><strong>' + saving + '</strong></div></div>';
   }
@@ -502,8 +505,9 @@
     return Math.min(end, position + elapsedMs * playbackMinutesPerSecond * multiplier / 1000);
   }
 
-  function mount(target, config, baseline, candidate, dialog) {
+  function mount(target, config, baseline, candidate, dialog, demo) {
     const bounds = simulationBounds(baseline, candidate);
+    const demoPosition = demo?.jumpTo?.(baseline, config);
     const gwangmyeong = config.road.layout === 'gwangmyeong';
     const title = gwangmyeong ? '광명뉴타운 4R·5R 시뮬레이션' : '운송·공정 시뮬레이션';
     const context = gwangmyeong ? '2023년 동시 공사 시기 참고 · 공개 구역도 기반' : '기존안과 조정안을 같은 시각에 비교합니다.';
@@ -521,7 +525,8 @@
       '<div class="replay-controls" aria-label="시뮬레이션 재생 제어">' +
       '<button type="button" class="btn secondary" data-play>재생</button>' +
       '<button type="button" class="btn subtle" data-reset>처음</button>' +
-      '<button type="button" class="btn subtle" data-peak>' + (candidate ? '대기열 차이' : '최대 대기열') + '</button>' +
+      '<button type="button" class="btn subtle" data-peak>' +
+      (demoPosition !== undefined ? demo.jumpLabel : candidate ? '대기열 차이' : '최대 대기열') + '</button>' +
       '<button type="button" class="btn subtle" data-end>종료 시점</button>' +
       '<label for="replay-speed">배속</label><select id="replay-speed" title="1배는 실제 1초당 모의 6분">' +
       '<option value="0.5">0.5배</option><option value="1" selected>1배</option>' +
@@ -530,7 +535,7 @@
       '<div class="replay-slider"><span>' + clock(bounds.start) + '</span><input data-time type="range" min="' +
       bounds.start + '" max="' + bounds.end + '" step="1" aria-label="시뮬레이션 시각"><span>' +
       clock(bounds.end) + '</span></div></div>' +
-      impactMarkup(baseline, candidate) +
+      impactMarkup(baseline, candidate, demo) +
       '<p class="replay-note">' + note + '</p>';
     const find = selector => target.querySelector(selector);
     const output = find('[data-clock]');
@@ -548,8 +553,8 @@
     const holder = target.parentNode;
     const sibling = target.nextSibling;
     let minute = -1;
-    const peakPosition = Math.min(bounds.end, bounds.peak + 59 / 60);
-    let position = peakPosition;
+    const highlight = Math.min(bounds.end, demoPosition ?? bounds.peak + 59 / 60);
+    let position = highlight;
     let handle = null;
     let last = null;
     let lastPaint = null;
@@ -629,7 +634,7 @@
     time.addEventListener('input', () => seek(Number(time.value)));
     traffic.addEventListener('change', () => draw(position, true));
     find('[data-reset]').addEventListener('click', () => seek(bounds.start));
-    find('[data-peak]').addEventListener('click', () => seek(peakPosition));
+    find('[data-peak]').addEventListener('click', () => seek(highlight));
     find('[data-end]').addEventListener('click', () => seek(bounds.end));
     draw(position, true);
     return () => {

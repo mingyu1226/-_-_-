@@ -28,6 +28,14 @@
     road: { name: '지구 진입교차로 동향', signal: { cycle: 120, green: 45 }, bands, blocks: [] },
     sites: [earth, pour]
   };
+  const exampleSource = '광명시 재정비촉진지구 현황도의 4R·5R 위치 관계를 참고했습니다. 교차로 경로·교통수요·물량·배차·비용은 시연 가정입니다.';
+  const exampleRoad = {
+    ...base.road, name: '광명사거리 북행 접근부 (가정)', layout: 'gwangmyeong'
+  };
+  const exampleSites = [
+    { ...earth, name: 'A · 광명 4R' },
+    { ...pour, name: 'B · 광명 5R' }
+  ];
   const cases = [
     {
       id: 'separate', title: '01 · 별도 경로 대조',
@@ -51,6 +59,19 @@
     },
     {
       id: 'day', title: '05 · 광명뉴타운 하루 작업',
+      demo: {
+        name: '교차로에 차량이 몰려요',
+        context: '덤프와 레미콘이 같은 방향에서 몰려 B현장의 다음 공정이 밀립니다.',
+        focus: '최대 대기 차량', unit: '대',
+        value: scenario => scenario.peakQueue,
+        extra: {
+          label: 'B현장 후속공정 지연', unit: '분',
+          value: scenario => scenario.sites[1].successorDelay
+        },
+        goal: '최대 대기 차량을 줄이고 B현장 후속공정 지연을 해소합니다.',
+        solved: (baseline, adjusted) => adjusted.peakQueue < baseline.peakQueue && adjusted.sites[1].successorDelay === 0,
+        file: 'sitefair-01-intersection.csv'
+      },
       description: '광명뉴타운 4R·5R의 동시 공사 시기를 참고한 시연입니다. A 토공 288m³, B 타설 192m³, 차량 진입 64회는 가정입니다.',
       config: {
         ...base,
@@ -74,6 +95,66 @@
           { ...pour, name: 'B · 광명 5R', volume: 192, fleet: 6, interval: 10, turnaround: 40,
             start: 510, earliest: 480, predecessor: 480, latest: 1050, successor: 910, flex: 90 }
         ]
+      }
+    },
+    {
+      id: 'pour-gap', title: '06 · 레미콘 공급 공백',
+      description: 'B현장 60m³ 타설 중 레미콘 공급이 끊기는 사례입니다. 현장 관리 목표로 최대 4분을 가정합니다.',
+      demo: {
+        name: '타설 중 레미콘이 끊겨요',
+        context: '타설을 시작한 B현장에 다음 레미콘이 늦게 들어옵니다.',
+        focus: '타설 중 최장 공급 중단', unit: '분',
+        value: scenario => scenario.sites[1].maxGap,
+        goal: '진행 중인 B현장 타설의 공급 중단을 4분 이내로 줄입니다. 4분은 시연용 관리 기준입니다.',
+        solved: (_, adjusted, config) => adjusted.sites[1].maxGap <= config.sites[1].maxGap,
+        jumpLabel: '공급 중단 장면',
+        jumpTo: baseline => {
+          const site = baseline.sites[1];
+          let stopped = 0;
+          for (const frame of site.frames) {
+            stopped = frame.phase === 'paused' && frame.t > site.firstWork ? stopped + 1 : 0;
+            if (site.maxGap && stopped === site.maxGap) return frame.t;
+          }
+        },
+        file: 'sitefair-02-concrete.csv'
+      },
+      config: {
+        ...base,
+        source: exampleSource + ' B현장의 최대 공급 중단 4분은 이 사례의 가정입니다.',
+        road: exampleRoad,
+        sites: [exampleSites[0], { ...exampleSites[1], volume: 60, successor: 665, maxGap: 4 }]
+      }
+    },
+    {
+      id: 'school-window', title: '07 · 등교 시간 통행 조율',
+      description: '08:30–08:45 등교 시간에 대상 접근부의 공사차량 통행을 피하도록 두 현장이 협의하는 사례입니다.',
+      demo: {
+        name: '공사차량이 등교 시간에 겹쳐요',
+        context: '학교 인근 교차로에서 공사차량 진입이 등교 시간과 겹칩니다.',
+        focus: '제한시간 내 공사차량 통과', unit: '회',
+        value: scenario => scenario.sites.reduce((total, site) => total + site.blockedPassages, 0),
+        goal: '08:30–08:45의 공사차량 통과를 0회로 줄입니다. 두 현장이 합의한 시연용 제한시간입니다.',
+        solved: (_, adjusted) => adjusted.sites.every(site => site.blockedPassages === 0),
+        jumpLabel: '제한시간 통과 장면',
+        jumpTo: (baseline, config) => {
+          const restricted = baseline.sites.flatMap(site => site.requests).filter(request =>
+            request.leg === 'in' && request.passed !== null &&
+            config.road.blocks.some(block => request.passed >= block.from && request.passed < block.to));
+          if (restricted.length) return Math.min(...restricted.map(request => request.passedAt)) / 60;
+        },
+        file: 'sitefair-03-school-zone.csv'
+      },
+      config: {
+        ...base,
+        source: exampleSource + ' 08:30–08:45 통행 제한은 학교 인근을 상정한 시연용 협의 조건입니다.',
+        road: {
+          ...exampleRoad,
+          blocks: [{ from: 510, to: 525 }],
+          bands: [{ ...bands[0], to: 520 }, { ...bands[1], from: 520 }, bands[2]]
+        },
+        sites: exampleSites.map(site => ({
+          ...site, start: 520, earliest: 450, predecessor: 450, flex: 40, successor: 690
+        }))
       }
     }
   ];

@@ -17,6 +17,9 @@ let apiConfigured = false;
 let revision = 0;
 let disposeReplay;
 let importVersion = 0;
+let activeExample = null;
+const examples = SiteFairCases.filter(sample => sample.demo);
+const exampleRuns = new Map();
 
 const clock = minutes => minutes === null || !Number.isFinite(minutes) ? '—' :
   (minutes < 0 ? '−' : '') + String(Math.floor(Math.abs(minutes) / 60)).padStart(2, '0') + ':' +
@@ -157,8 +160,14 @@ function resetAI() {
   setStatus('ai-status', '');
 }
 
-function run(config) {
-  const evaluated = SiteFair.evaluate(config);
+function run(config, sample = null) {
+  const evaluated = exampleRuns.get(sample?.id) ?? SiteFair.evaluate(config);
+  activeExample = sample?.demo ?? null;
+  for (const card of $('example-cards').children) {
+    const selected = card.dataset.example === sample?.id;
+    card.classList.toggle('is-selected', selected);
+    card.querySelector('[data-run-example]').setAttribute('aria-pressed', selected);
+  }
   plan = config;
   result = evaluated;
   comparison = result.best;
@@ -175,11 +184,58 @@ function selectCase(id) {
   if (!sample) return;
   $('case-description').textContent = sample.description;
   $('case-select').value = id;
-  showActivePlan('예시 · ' + sample.title.replace(/^\d+\s*·\s*/, ''));
+  showActivePlan('예시 · ' + (sample.demo?.name ?? sample.title.replace(/^\d+\s*·\s*/, '')));
   uploadStatus('');
   $('ai-notes').value = '';
   paintForm(sample.config);
-  run(structuredClone(sample.config));
+  run(structuredClone(sample.config), sample);
+}
+
+function exampleNumbers(demo, baseline, candidate) {
+  return '<span>' + units(demo.value(baseline), demo.unit) + '</span>' +
+    (candidate ? '<span aria-hidden="true"> → </span><span class="sr-only">에서 </span><strong>' +
+      units(demo.value(candidate), demo.unit) + '</strong>' : '');
+}
+
+function renderExamples() {
+  $('example-cards').innerHTML = examples.map(sample => {
+    const demo = sample.demo;
+    const evaluated = SiteFair.evaluate(sample.config);
+    exampleRuns.set(sample.id, evaluated);
+    const { baseline, best } = evaluated;
+    return '<article class="example-card" data-example="' + sample.id + '"><h3>' + escape(demo.name) +
+      '</h3><p class="example-context">' + escape(demo.context) + '</p><div class="example-kpi">' +
+      '<span>' + escape(demo.focus) + '</span><p>' + exampleNumbers(demo, baseline, best) + '</p></div>' +
+      '<div class="file-actions"><button type="button" class="btn primary" data-run-example aria-pressed="false" ' +
+      'aria-label="' + escape(demo.name) + ' 사례 실행">▶ 바로 실행</button>' +
+      '<button type="button" class="btn subtle" data-download-example aria-label="' + escape(demo.name) +
+      ' 예시 CSV 받기">CSV 받기</button></div></article>';
+  }).join('');
+}
+
+function showResults() {
+  const heading = $('example-result-title') ?? $('results');
+  heading.focus({ preventScroll: true });
+  $('results').scrollIntoView({ block: 'start' });
+}
+
+function exampleResult(baseline, candidate) {
+  if (!activeExample) return '';
+  const demo = activeExample;
+  const solved = candidate && candidate.valid && demo.solved(baseline, candidate, plan);
+  const timing = candidate?.offsets.map((shift, index) => {
+    const site = plan.sites[index].id + '현장 ';
+    if (!shift) return site + '시각 유지';
+    return site + Math.abs(shift) + '분 ' + (shift < 0 ? '앞당김' : '늦춤');
+  }).join(' · ');
+  const status = !candidate ? '조정안 없음' : !candidate.valid ? '제약 위반' : solved ? '목표 달성' : '목표 미달';
+  return '<article class="panel example-result" aria-labelledby="example-result-title">' +
+    '<div class="example-result-head"><h2 tabindex="-1" id="example-result-title">' + escape(demo.name) +
+    '</h2><span class="pill ' + (solved ? 'good' : 'neutral') + '">' + status + '</span></div>' +
+    '<p>' + escape(demo.goal) + '</p>' +
+    '<div class="example-readout">' + [demo, demo.extra].filter(Boolean).map(item =>
+      '<div><span>' + escape(item.focus ?? item.label) + '</span><p>' + exampleNumbers(item, baseline, candidate) + '</p></div>'
+    ).join('') + '</div><p>' + (timing ? '<strong>조정 방법</strong> · ' + timing : '기존 계획의 결과입니다.') + '</p></article>';
 }
 
 function renderTimeline(baseline, candidate) {
@@ -244,6 +300,7 @@ function comparisonTable(baseline, candidate) {
     ['계획 회차 / 상하차 완료', s => s.trips + ' / ' + s.handled],
     ['작업 처리량 (m³)', s => number(s.worked)],
     ['대상 교차로 통과 (회)', s => number(s.passages)],
+    ['제한시간 내 교차로 통과 (회)', s => number(s.blockedPassages)],
     ['병목 차량 대기 (차량·분)', s => number(s.roadWait)],
     ['상하차 전 차량 대기 (차량·분)', s => number(s.gateWait)],
     ['작업반 대기 환산 (분)', s => number(s.workIdle)],
@@ -349,7 +406,8 @@ function paintResult() {
   const warning = !candidate && !best && result.count > 0
     ? (!hasCostBaseline ? '기존 계획의 모형 비용을 계산할 수 없어 절감액을 비교할 수 없습니다.' : result.validCount ? '시공 제약을 통과한 대안 중 두 현장의 무손실 기준을 충족한 안이 없습니다.' :
       '탐색한 대안이 모두 시공·운행 제약을 위반했습니다.') : '';
-  $('output').innerHTML = '<article class="panel replay" id="replay"></article><div class="cards">' +
+  $('output').innerHTML = exampleResult(baseline, candidate) +
+    '<article class="panel replay" id="replay"></article><div class="cards">' +
     metric('현재 비교 상태', previewState, actionText, candidate?.win) +
     benefit(0) + benefit(1) + '</div>' +
     '<p class="callout cost-basis"><strong>절감액 산정</strong> · 기존 비용에서 조정 비용을 뺍니다. 각 비용은 차량·장비·작업반의 대기시간 × 입력 단가에 일정 변경비를 더한 값입니다. ' +
@@ -366,7 +424,7 @@ function paintResult() {
     '<article class="panel table-panel"><h3>현장별 작업·비용 비교</h3>' + comparisonTable(baseline, candidate) +
     detailTrace(baseline, candidate) + '<p class="caption">입력 출처·가정 · ' + escape(plan.source) + '</p></article>' +
     '</details>' + alternatives(candidate);
-  disposeReplay = SiteFairReplay.mount($('replay'), plan, baseline, candidate, $('presentation'));
+  disposeReplay = SiteFairReplay.mount($('replay'), plan, baseline, candidate, $('presentation'), activeExample);
 }
 
 function compare(offsets) {
@@ -529,9 +587,17 @@ function uploadStatus(message, error = false) {
   setStatus('upload-status', message, error);
 }
 
-$('run-demo').addEventListener('click', () => {
-  selectCase('day');
-  $('replay').scrollIntoView({ block: 'start' });
+$('example-cards').addEventListener('click', event => {
+  const button = event.target.closest('button');
+  if (!button) return;
+  const sample = examples.find(item => item.id === button.closest('[data-example]').dataset.example);
+  if (button.hasAttribute('data-run-example')) {
+    selectCase(sample.id);
+    showResults();
+  } else {
+    downloadFile(SiteFairPlanFiles.template(sample.config), sample.demo.file, 'text/csv;charset=utf-8');
+    uploadStatus('다운로드한 ' + sample.demo.file + ' 파일을 선택하면 자동으로 분석됩니다.');
+  }
 });
 
 async function importPlan(file) {
@@ -546,13 +612,16 @@ async function importPlan(file) {
     const input = await file.text();
     if (version !== importVersion || started !== revision) return;
     const config = extension === 'csv' ? SiteFairPlanFiles.parse(input) : JSON.parse(input);
-    run(config);
+    SiteFair.validate(config);
+    const csv = SiteFairPlanFiles.template(config);
+    const sample = examples.find(item => SiteFairPlanFiles.template(item.config) === csv);
+    run(config, sample);
     paintForm(config);
     $('case-description').textContent = file.name + '의 입력값으로 분석했습니다.';
     $('case-select').value = '';
-    showActivePlan('가져온 계획 · ' + file.name);
+    showActivePlan((sample ? '가져온 예시 · ' : '가져온 계획 · ') + file.name);
     uploadStatus(!config.road.signal ? '이전 형식의 파일입니다. 기본 신호(120초·녹색 45초)를 적용했습니다.' : '파일 분석 완료 · 입력 접근부 조건으로 분석했습니다.');
-    $('results').scrollIntoView({ block: 'start' });
+    showResults();
   } catch (error) {
     if (version === importVersion && started === revision) uploadStatus('가져오기 실패 · ' + error.message, true);
   }
@@ -599,12 +668,6 @@ $('export-plan').addEventListener('click', () => {
   } catch (error) {
     setStatus('plan-status', '저장 실패 · ' + error.message, true);
   }
-});
-
-$('template-csv').addEventListener('click', () => {
-  const example = SiteFairCases.find(item => item.id === 'day');
-  downloadFile(SiteFairPlanFiles.template(example.config), 'sitefair-demo.csv', 'text/csv;charset=utf-8');
-  uploadStatus('받은 sitefair-demo.csv를 그대로 가져오면 파일 입력을 시험할 수 있습니다.');
 });
 
 $('make-prompt').addEventListener('click', () => {
@@ -667,4 +730,5 @@ $('direct-ai').addEventListener('click', async () => {
 
 $('case-select').innerHTML = '<option value="">사용자 계획</option>' +
   SiteFairCases.map(sample => '<option value="' + sample.id + '">' + escape(sample.title) + '</option>').join('');
+renderExamples();
 selectCase('day');

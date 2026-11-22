@@ -176,3 +176,29 @@ test('05: more spare road capacity removes the finish-time impact and joint savi
   assert.equal(result.winCount, 0);
   assert.equal(result.best, null);
 });
+
+
+test('Three presentation CSVs preserve their distinct problems and verified solutions', () => {
+  const { parse, template } = require('../plan-files.js');
+  const expected = {
+    day: [6, 4, [60, -30]],
+    'pour-gap': [6, 2, [-10, 0]],
+    'school-window': [4, 0, [20, -30]]
+  };
+  const demos = cases.filter(sample => sample.demo);
+  assert.deepEqual(demos.map(sample => sample.id), Object.keys(expected));
+  for (const { id, demo, config } of demos) {
+    const imported = parse(template(config));
+    assert.deepEqual(imported, config);
+    const { baseline, best } = engine.evaluate(imported);
+    assert.ok(best?.valid && best.bothGain && best.win, id);
+    assert.deepEqual([demo.value(baseline), demo.value(best), best.offsets], expected[id], id);
+    assert.equal(demo.solved(baseline, best, imported), true, id);
+    assert.deepEqual(best.sites.map(site => site.worked), config.sites.map(site => site.volume), id);
+    if (id === 'day') {
+      assert.deepEqual([demo.extra.value(baseline), demo.extra.value(best)], [10, 0]);
+    } else {
+      assert.ok(baseline.sites.some(site => site.reasons.length));
+    }
+  }
+});

@@ -248,6 +248,7 @@
     return {
       id: site.id, start, firstWork: state.firstWork, finish, trips, handled, worked, passages, offset,
       roadWait: state.roadWait, gateWait: state.gateWait, workIdle: state.workIdle,
+      blockedPassages: state.blockedPassages,
       maxGap: state.maxGap, successorDelay: finish === null ? null : Math.max(0, finish - site.successor),
       reasons, cost: { truck: truckCost, equipment: equipmentCost, labor: laborCost, change: changeCost, total },
       requests: state.requests, loads: state.loads, frames: state.frames
