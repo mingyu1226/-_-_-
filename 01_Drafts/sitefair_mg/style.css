@@ -186,13 +186,18 @@ tbody tr:last-child > * { border-bottom: 0; }
 .example-kpi, .example-readout > div {
   padding: 8px 11px; border-radius: 8px; background: var(--example-tint, #eaf5f2);
 }
-.example-kpi > span, .example-readout > div > span { display: block; color: var(--muted); font-size: .8rem; }
+.example-scale { color: var(--muted); font-size: .82rem; font-weight: 680; }
+.example-kpi { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.example-kpi > div > span, .example-readout > div > span { display: block; color: var(--muted); font-size: .8rem; }
 .example-kpi p, .example-readout div p { font-size: 1.13rem; font-weight: 690; font-variant-numeric: tabular-nums; }
 .example-kpi strong, .example-readout strong { color: var(--example-accent, var(--brand-dark)); }
 .example-result { padding: 14px 16px; margin: 0 0 10px; }
 .example-result-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .example-result > p { color: var(--muted); line-height: 1.45; font-size: .9rem; margin-top: 5px; }
 .example-readout { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 9px; }
+.example-finishes { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 6px; color: var(--muted); font-size: .88rem; }
+.sensitivity-panel { margin-bottom: 12px; }
+.sensitivity-panel .caption { margin-bottom: 8px; }
 #results > .input-source { margin-bottom: 7px; }
 .upload-area {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px;

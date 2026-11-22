@@ -8,6 +8,7 @@
   };
   const volume = new Intl.NumberFormat('ko-KR', { maximumFractionDigits: 1 });
   const money = new Intl.NumberFormat('ko-KR');
+  const drawnQueueLimit = 6;
   const clock = t => String(Math.floor(t / 60)).padStart(2, '0') + ':' + String(t % 60).padStart(2, '0');
 
   function sampleSite(settings, result, time) {
@@ -342,7 +343,7 @@
   function visibleQueue(samples) {
     const queue = samples.flatMap((sample, site) => sample.waiting.map(event => ({ ...event, site })));
     queue.sort((a, b) => a.ready - b.ready || (a.ready % 2 ? b.site - a.site : a.site - b.site) || a.trip - b.trip);
-    return queue.slice(0, 6);
+    return queue.slice(0, drawnQueueLimit);
   }
 
   function drawGwangmyeong(ctx, config, samples, state, traffic) {
@@ -473,7 +474,8 @@
     if (panel.stop) panel.stop.hidden = !showTraffic || background < 80;
     const direction = config.road.layout === 'gwangmyeong' ? '북행' : '동향';
     const passed = samples.flatMap(site => site.passages).filter(event => event.passedAt <= position * 60).length;
-    panel.count.innerHTML = direction + ' 진입 대기 <b>' + total + '대</b>';
+    panel.count.innerHTML = direction + ' 진입 대기 <b>' + total + '대</b>' +
+      (total > drawnQueueLimit ? ' <small>(그림 밖 ' + (total - drawnQueueLimit) + '대)</small>' : '');
     panel.count.classList.toggle('busy', total > 0);
     panel.capacity.textContent = restricted ? '공사차량 제한시간' : capacity === null ? '운영일 종료' : direction + ' 잔여 ' + capacity + '대/시';
     const phase = capacity === null ? '운영 종료' : direction + (green ? ' 녹색' : ' 적색');
@@ -490,6 +492,7 @@
     if (!candidate) return '';
     const count = (value, suffix) => Number.isFinite(value) ? money.format(value) + suffix : '—';
     const delay = simulation => simulation.sites.map(site => count(site.successorDelay, '분')).join(' / ');
+    const finish = simulation => simulation.sites.map(site => site.finish === null ? '—' : clock(site.finish)).join(' / ');
     if (!candidate.valid) return '<p class="replay-warning">이 조정안은 제약을 위반했습니다. 계산 내역에서 위반 사항을 확인할 수 있습니다.</p>';
     const saving = candidate.gains.map((gain, i) => '<span>' + (i ? 'B ' : 'A ') + count(gain, '원') + '</span>').join('');
     const primary = demo
@@ -497,7 +500,9 @@
         ' → ' + count(demo.value(candidate), demo.unit) + '</strong></div>'
       : '<div><span>최대 병목 대기</span><strong>' + baseline.peakQueue + '대 → ' + candidate.peakQueue + '대</strong></div>';
     return '<div class="replay-impact">' + primary +
-      '<div><span>후속작업 지연 · A / B</span><strong>' + delay(baseline) + ' → ' + delay(candidate) + '</strong></div>' +
+      (demo
+        ? '<div><span>작업 완료 · A / B</span><strong>' + finish(baseline) + ' → ' + finish(candidate) + '</strong></div>'
+        : '<div><span>후속작업 지연 · A / B</span><strong>' + delay(baseline) + ' → ' + delay(candidate) + '</strong></div>') +
       '<div><span>모형상 비용 차이 · 기존 − 조정</span><strong>' + saving + '</strong></div></div>';
   }
 

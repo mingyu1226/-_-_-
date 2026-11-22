@@ -153,37 +153,39 @@ test('Lower general traffic demand reduces queueing with the same work plan', ()
   for (const [i, site] of lighter.sites.entries()) assert.ok(site.roadWait < busy.sites[i].roadWait);
 });
 
-test('05: full-day plans independently simulate 64 arrivals and preserve work volume', () => {
+test('05: both schedules complete 210 inbound trips and preserve work volume', () => {
   const { baseline, best, causes } = engine.evaluate(plan('day'));
-  assert.deepEqual(causes.map(site => site.extraFinish), [16, 28]);
-  assert.deepEqual(best.offsets, [60, -30]);
+  assert.deepEqual(causes.map(site => site.extraFinish), [16, 31]);
+  assert.deepEqual(best.offsets, [120, -90]);
   for (const result of [baseline, best]) {
-    assert.deepEqual(result.sites.map(site => site.passages), [32, 32]);
-    assert.deepEqual(result.sites.map(site => site.worked), [288, 192]);
+    assert.deepEqual(result.sites.map(site => site.passages), [90, 120]);
+    assert.deepEqual(result.sites.map(site => site.worked), [810, 720]);
   }
-  assert.deepEqual(baseline.sites.map(site => site.finish), [849, 920]);
-  assert.deepEqual(best.sites.map(site => site.finish), [893, 862]);
+  assert.deepEqual(baseline.sites.map(site => site.finish), [859, 1141]);
+  assert.deepEqual(best.sites.map(site => site.finish), [963, 1021]);
   assert.deepEqual(best.sites.map(site => site.successorDelay), [0, 0]);
-  assert.deepEqual(best.gains, [140800, 312862]);
+  assert.deepEqual(best.gains, [1046680, 3029516]);
 });
 
-test('05: more spare road capacity removes the finish-time impact and joint savings', () => {
+test('05: additional spare road capacity removes the cross-site delay and makes the fixed shift uneconomic', () => {
   const config = plan('day');
-  for (const band of config.road.bands) band.background = Math.min(425, band.background);
+  config.road.bands[1].background = config.road.bands[1].capacity - 27;
   const result = engine.evaluate(config);
-  assert.deepEqual(result.baseline.sites.map(site => site.worked), [288, 192]);
+  const fixedShift = engine.inspect(config, [120, -90]);
+  assert.deepEqual(result.baseline.sites.map(site => site.worked), [810, 720]);
   assert.deepEqual(result.causes.map(site => site.extraFinish), [0, 0]);
   assert.equal(result.winCount, 0);
   assert.equal(result.best, null);
+  assert.deepEqual(fixedShift.gains, [-25620, -15578]);
+  assert.equal(fixedShift.win, false);
 });
-
 
 test('Three presentation CSVs preserve their distinct problems and verified solutions', () => {
   const { parse, template } = require('../plan-files.js');
   const expected = {
-    day: [6, 4, [60, -30]],
-    'pour-gap': [6, 2, [-10, 0]],
-    'school-window': [4, 0, [20, -30]]
+    day: [51, 0, [120, -90], 4076196],
+    'pour-gap': [15, 3, [120, -75], 2679515],
+    'school-window': [14, 0, [90, 45], 3595569]
   };
   const demos = cases.filter(sample => sample.demo);
   assert.deepEqual(demos.map(sample => sample.id), Object.keys(expected));
@@ -192,13 +194,13 @@ test('Three presentation CSVs preserve their distinct problems and verified solu
     assert.deepEqual(imported, config);
     const { baseline, best } = engine.evaluate(imported);
     assert.ok(best?.valid && best.bothGain && best.win, id);
-    assert.deepEqual([demo.value(baseline), demo.value(best), best.offsets], expected[id], id);
+    assert.deepEqual([demo.value(baseline), demo.value(best), best.offsets,
+      best.gains.reduce((sum, gain) => sum + gain, 0)], expected[id], id);
+    assert.deepEqual(best.sites.map(site => site.passages), baseline.sites.map(site => site.passages), id);
     assert.equal(demo.solved(baseline, best, imported), true, id);
     assert.deepEqual(best.sites.map(site => site.worked), config.sites.map(site => site.volume), id);
-    if (id === 'day') {
-      assert.deepEqual([demo.extra.value(baseline), demo.extra.value(best)], [10, 0]);
-    } else {
-      assert.ok(baseline.sites.some(site => site.reasons.length));
-    }
+    if (id !== 'day') assert.ok(baseline.sites.some(site => site.reasons.length));
+    if (id === 'pour-gap') assert.deepEqual([baseline.sites[1].finish, best.sites[1].finish], [1141, 1035]);
+    if (id === 'school-window') assert.ok(best.sites[1].finish > baseline.sites[1].finish);
   }
 });

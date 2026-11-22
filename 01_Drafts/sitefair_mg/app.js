@@ -191,10 +191,21 @@ function selectCase(id) {
   run(structuredClone(sample.config), sample);
 }
 
-function exampleNumbers(demo, baseline, candidate) {
-  return '<span>' + units(demo.value(baseline), demo.unit) + '</span>' +
+function exampleNumbers(metric, baseline, candidate) {
+  const format = metric.format ?? (value => units(value, metric.unit));
+  return '<span>' + format(metric.value(baseline)) + '</span>' +
     (candidate ? '<span aria-hidden="true"> → </span><span class="sr-only">에서 </span><strong>' +
-      units(demo.value(candidate), demo.unit) + '</strong>' : '');
+      format(metric.value(candidate)) + '</strong>' : '');
+}
+
+const totalWait = scenario => scenario.sites.reduce((sum, site) => sum + site.roadWait + site.gateWait, 0) / 60;
+const totalGain = candidate => candidate?.gains.every(gain => gain !== null)
+  ? candidate.gains.reduce((sum, gain) => sum + gain, 0) : null;
+
+function exampleScale(config, baseline) {
+  const [a, b] = config.sites;
+  const trips = baseline.sites.reduce((sum, site) => sum + site.trips, 0);
+  return '토사 ' + number(a.volume) + 'm³ · 레미콘 ' + number(b.volume) + 'm³ · 진입 ' + trips + '회';
 }
 
 function renderExamples() {
@@ -204,8 +215,11 @@ function renderExamples() {
     exampleRuns.set(sample.id, evaluated);
     const { baseline, best } = evaluated;
     return '<article class="example-card" data-example="' + sample.id + '"><h3>' + escape(demo.name) +
-      '</h3><p class="example-context">' + escape(demo.context) + '</p><div class="example-kpi">' +
-      '<span>' + escape(demo.focus) + '</span><p>' + exampleNumbers(demo, baseline, best) + '</p></div>' +
+      '</h3><p class="example-context">' + escape(demo.context) + '</p><p class="example-scale">' +
+      exampleScale(sample.config, baseline) + '</p><div class="example-kpi">' +
+      '<div><span>' + escape(demo.focus) + '</span><p>' + exampleNumbers(demo, baseline, best) + '</p></div>' +
+      '<div><span>하루 모형 비용 차이</span><p><strong>' + (best ? signed(totalGain(best) / 10000) + '만원' : '—') +
+      '</strong></p></div></div>' +
       '<div class="file-actions"><button type="button" class="btn primary" data-run-example aria-pressed="false" ' +
       'aria-label="' + escape(demo.name) + ' 사례 실행">▶ 바로 실행</button>' +
       '<button type="button" class="btn subtle" data-download-example aria-label="' + escape(demo.name) +
@@ -219,6 +233,28 @@ function showResults() {
   $('results').scrollIntoView({ block: 'start' });
 }
 
+function exampleSensitivity(demo, candidate) {
+  if (!demo.sensitivity || !candidate) return '';
+  const { band, spare } = demo.sensitivity;
+  const { from, to, capacity, background } = plan.road.bands[band];
+  const rows = spare.map(residual => {
+    const config = structuredClone(plan);
+    config.road.bands[band].background = capacity - residual;
+    const current = residual === capacity - background;
+    const adjusted = current ? candidate : SiteFair.inspect(config, candidate.offsets);
+    const gain = totalGain(adjusted);
+    const status = !adjusted.valid ? '제약 위반' : adjusted.win ? '양측 무손실' : '비용 손실 또는 절감 없음';
+    return '<tr><th scope="row">' + residual + '대/시' + (current ? ' · 예시 입력' : '') + '</th>' +
+      '<td>' + (gain === null ? '—' : signed(gain, money) + '원') + '</td><td>' + status + '</td></tr>';
+  }).join('');
+  return '<details class="panel table-panel sensitivity-panel"><summary>도로 여유가 달라지면 같은 조정안은?</summary>' +
+    '<p class="caption">' + clock(from) + '–' + clock(to) +
+    '의 일반 교통수요만 바꿉니다. 작업량, 차량, 조정 시각과 단가는 같습니다.</p>' +
+    '<div class="scroll-table"><table><thead><tr><th scope="col">공사차량에 남는 용량</th>' +
+    '<th scope="col">합산 모형 비용 차이</th><th scope="col">조정안 판정</th></tr></thead>' +
+    '<tbody>' + rows + '</tbody></table></div></details>';
+}
+
 function exampleResult(baseline, candidate) {
   if (!activeExample) return '';
   const demo = activeExample;
@@ -229,13 +265,21 @@ function exampleResult(baseline, candidate) {
     return site + Math.abs(shift) + '분 ' + (shift < 0 ? '앞당김' : '늦춤');
   }).join(' · ');
   const status = !candidate ? '조정안 없음' : !candidate.valid ? '제약 위반' : solved ? '목표 달성' : '목표 미달';
+  const gain = totalGain(candidate);
+  const readouts = [demo, demo.extra, { label: '차량 누적 대기 (도로·상하차 전)', unit: '차량·시간', value: totalWait }].filter(Boolean);
   return '<article class="panel example-result" aria-labelledby="example-result-title">' +
     '<div class="example-result-head"><h2 tabindex="-1" id="example-result-title">' + escape(demo.name) +
     '</h2><span class="pill ' + (solved ? 'good' : 'neutral') + '">' + status + '</span></div>' +
-    '<p>' + escape(demo.goal) + '</p>' +
-    '<div class="example-readout">' + [demo, demo.extra].filter(Boolean).map(item =>
+    '<p>' + escape(demo.goal) + '</p><p class="example-scale">' + exampleScale(plan, baseline) + '</p>' +
+    '<div class="example-readout">' + readouts.map(item =>
       '<div><span>' + escape(item.focus ?? item.label) + '</span><p>' + exampleNumbers(item, baseline, candidate) + '</p></div>'
-    ).join('') + '</div><p>' + (timing ? '<strong>조정 방법</strong> · ' + timing : '기존 계획의 결과입니다.') + '</p></article>';
+    ).join('') + (gain === null ? '' : '<div><span>두 현장 모형 비용 차이</span><p><strong>' +
+      signed(gain, money) + '원</strong></p></div>') + '</div>' +
+    '<p>' + (timing ? '<strong>조정 방법</strong> · ' + timing : '기존 계획의 결과입니다.') + '</p>' +
+    '<div class="example-finishes">' + baseline.sites.map((site, i) => {
+      const completion = { value: scenario => scenario.sites[i].finish, format: clock };
+      return '<p><strong>' + site.id + ' 작업 완료</strong> ' + exampleNumbers(completion, baseline, candidate) + '</p>';
+    }).join('') + '</div></article>';
 }
 
 function renderTimeline(baseline, candidate) {
@@ -410,6 +454,7 @@ function paintResult() {
     '<article class="panel replay" id="replay"></article><div class="cards">' +
     metric('현재 비교 상태', previewState, actionText, candidate?.win) +
     benefit(0) + benefit(1) + '</div>' +
+    (activeExample ? exampleSensitivity(activeExample, candidate) : '') +
     '<p class="callout cost-basis"><strong>절감액 산정</strong> · 기존 비용에서 조정 비용을 뺍니다. 각 비용은 차량·장비·작업반의 대기시간 × 입력 단가에 일정 변경비를 더한 값입니다. ' +
     '예시 단가는 가정이며, 실제 지출을 비교하려면 계약상 대기료·초과근무비 등을 입력해야 합니다.</p>' +
     (oldIssues.length || newIssues.length || warning ? '<div class="callout warn">' +
